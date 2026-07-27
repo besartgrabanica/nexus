@@ -1,0 +1,69 @@
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, model_validator
+
+from app.models.document import DocumentStatus
+
+
+class DocumentCreateMeta(BaseModel):
+    title: str
+    doc_type: str
+    tags: list[str] = []
+    department_id: uuid.UUID | None = None
+    project_id: uuid.UUID | None = None
+    division_id: uuid.UUID | None = None
+    changelog_note: str | None = None
+    acting_user: str | None = None  # required for service-key requests; audit-only
+
+    @model_validator(mode="after")
+    def _exactly_one_scope(self):
+        count = sum(1 for v in (self.department_id, self.project_id, self.division_id) if v is not None)
+        if count != 1:
+            raise ValueError("Exactly one of department_id/project_id/division_id must be set")
+        return self
+
+
+class DocumentVersionMeta(BaseModel):
+    expected_version_number: int
+    changelog_note: str | None = None
+    acting_user: str | None = None
+
+
+class DocumentPatch(BaseModel):
+    title: str | None = None
+    tags: list[str] | None = None
+    status: DocumentStatus | None = None
+
+
+class DocumentVersionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    document_id: uuid.UUID
+    version_number: int
+    mime_type: str
+    checksum: str
+    size_bytes: int
+    changelog_note: str | None
+    created_by: str
+    created_at: datetime
+
+
+class DocumentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    title: str
+    doc_type: str
+    tags: list[str]
+    status: DocumentStatus
+    department_id: uuid.UUID | None
+    project_id: uuid.UUID | None
+    division_id: uuid.UUID | None
+    current_version_id: uuid.UUID | None
+    deleted_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class DocumentWithVersion(DocumentOut):
+    current_version: DocumentVersionOut | None = None

@@ -1,0 +1,22 @@
+# Secrets
+.env
+backend/.env
+
+# Python
+backend/.venv/
+**/__pycache__/
+*.pyc
+
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/tsconfig.tsbuildinfo
+
+# Local document storage (dev only — prod uses the bind-mounted volume)
+backend/storage/
+
+# Editor/OS
+.DS_Store
+
+# Claude Code local settings
+.claude/
