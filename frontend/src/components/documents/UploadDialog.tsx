@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import api from '@/lib/api'
 import { Dialog } from '@/components/ui/Dialog'
@@ -8,13 +8,27 @@ import { ScopePicker } from '@/components/org/ScopePicker'
 import { toast } from '@/store/toast'
 import type { ScopeRef } from '@/types'
 
-export function UploadDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function UploadDialog({
+  open,
+  onClose,
+  defaultScope = null,
+  defaultFolderId = null,
+}: {
+  open: boolean
+  onClose: () => void
+  defaultScope?: ScopeRef | null
+  defaultFolderId?: string | null
+}) {
   const queryClient = useQueryClient()
   const [title, setTitle] = useState('')
   const [docType, setDocType] = useState('')
   const [tags, setTags] = useState('')
-  const [scope, setScope] = useState<ScopeRef | null>(null)
+  const [scope, setScope] = useState<ScopeRef | null>(defaultScope)
   const [file, setFile] = useState<File | null>(null)
+
+  useEffect(() => {
+    if (open) setScope(defaultScope)
+  }, [open, defaultScope])
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -27,6 +41,7 @@ export function UploadDialog({ open, onClose }: { open: boolean; onClose: () => 
           .map((t) => t.trim())
           .filter(Boolean),
         [`${scope.type}_id`]: scope.id,
+        ...(defaultFolderId && scope === defaultScope ? { folder_id: defaultFolderId } : {}),
       }
       const form = new FormData()
       form.append('metadata', JSON.stringify(metadata))

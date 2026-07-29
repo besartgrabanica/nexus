@@ -21,3 +21,9 @@ services:
     volumes:
       - ./frontend:/app
       - /app/node_modules
+
+  # Published for direct debugging only (e.g. http://localhost:9980/hosting/discovery) —
+  # the app itself always reaches Collabora through the nginx proxy, not this port.
+  collabora:
+    ports:
+      - "9980:9980"

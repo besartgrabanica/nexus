@@ -13,6 +13,7 @@ class DocumentCreateMeta(BaseModel):
     department_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
     division_id: uuid.UUID | None = None
+    folder_id: uuid.UUID | None = None
     changelog_note: str | None = None
     acting_user: str | None = None  # required for service-key requests; audit-only
 
@@ -34,6 +35,11 @@ class DocumentPatch(BaseModel):
     title: str | None = None
     tags: list[str] | None = None
     status: DocumentStatus | None = None
+    folder_id: uuid.UUID | None = None
+    move_to_root: bool = False  # explicit flag so folder_id=None isn't ambiguous with "don't change"
+    retention_policy_id: uuid.UUID | None = None
+    clear_retention_policy: bool = False
+    owner_id: uuid.UUID | None = None
 
 
 class DocumentVersionOut(BaseModel):
@@ -59,11 +65,29 @@ class DocumentOut(BaseModel):
     department_id: uuid.UUID | None
     project_id: uuid.UUID | None
     division_id: uuid.UUID | None
+    folder_id: uuid.UUID | None
     current_version_id: uuid.UUID | None
+    owner_id: uuid.UUID | None = None
+    owner_email: str | None = None
     deleted_at: datetime | None
+    deleted_by: str | None = None
+    purge_after: datetime | None = None
+    legal_hold: bool = False
+    legal_hold_reason: str | None = None
+    legal_hold_set_by: str | None = None
+    legal_hold_set_at: datetime | None = None
+    retention_policy_id: uuid.UUID | None = None
     created_at: datetime
     updated_at: datetime
 
 
 class DocumentWithVersion(DocumentOut):
     current_version: DocumentVersionOut | None = None
+
+
+class DocumentSearchResult(DocumentOut):
+    snippet: str | None = None
+
+
+class LegalHoldIn(BaseModel):
+    reason: str

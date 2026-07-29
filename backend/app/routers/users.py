@@ -1,15 +1,35 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.auth_deps import Principal, get_current_user
 from app.core.permissions import Scope, check_access
 from app.database import get_db
 from app.models import Grant, GrantRole, User
-from app.schemas.user import UserActiveUpdate, UserOut, UserSuperadminUpdate
+from app.schemas.user import UserActiveUpdate, UserOut, UserSearchResult, UserSuperadminUpdate
 
 router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+@router.get("/search", response_model=list[UserSearchResult])
+def search_users(q: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Directory-style lookup for populating user pickers (share-with-user,
+    add-team-member) — deliberately open to any authenticated human, unlike
+    list_users below (superadmin or scope-editor+). Minimal fields only."""
+    if len(q.strip()) < 2:
+        return []
+    return (
+        db.query(User)
+        .filter(
+            User.is_active.is_(True),
+            or_(User.email.ilike(f"%{q}%"), User.full_name.ilike(f"%{q}%"), User.username.ilike(f"%{q}%")),
+        )
+        .order_by(User.email)
+        .limit(20)
+        .all()
+    )
 
 
 @router.get("", response_model=list[UserOut])
@@ -31,7 +51,9 @@ def list_users(
         )
 
     scope = Scope(department_id=department_id, project_id=project_id, division_id=division_id)
-    check_access(db, Principal(user=current_user), GrantRole.admin, scope)
+    # editor+ (not admin-only): approval-submission needs any editor to be able
+    # to see who else has access to the same scope in order to pick an approver.
+    check_access(db, Principal(user=current_user), GrantRole.editor, scope)
 
     query = db.query(User).join(Grant, Grant.user_id == User.id)
     if department_id:

@@ -129,7 +129,10 @@ def test_patch_metadata_only_no_new_version(client, db):
     assert len(versions) == 1
 
 
-def test_delete_sets_archived_and_deleted_at_file_stays_downloadable(client, db):
+def test_delete_sets_deleted_at_without_changing_status_file_stays_downloadable(client, db):
+    # Soft-delete (recycle bin) is deliberately decoupled from the `status`
+    # workflow field (draft/in_review/approved/archived) — see tests/test_recycle_bin.py
+    # for the recycle-bin/restore/legal-hold behavior this enables.
     user = make_user(db, email="deleter@example.com")
     department = Department(name="DeleteDept")
     db.add(department)
@@ -140,13 +143,15 @@ def test_delete_sets_archived_and_deleted_at_file_stays_downloadable(client, db)
     created = _create_document(client, auth_headers(user), department.id, content=b"delete me content")
     doc_id = created.json()["id"]
     version_id = created.json()["current_version_id"]
+    status_before = created.json()["status"]
 
     delete_resp = client.delete(f"/api/documents/{doc_id}", headers=auth_headers(user))
     assert delete_resp.status_code == 204
 
     fetched = client.get(f"/api/documents/{doc_id}", headers=auth_headers(user))
-    assert fetched.json()["status"] == "archived"
+    assert fetched.json()["status"] == status_before
     assert fetched.json()["deleted_at"] is not None
+    assert fetched.json()["deleted_by"] == "deleter@example.com"
 
     download = client.get(f"/api/documents/{doc_id}/versions/{version_id}/download", headers=auth_headers(user))
     assert download.status_code == 200
@@ -171,17 +176,18 @@ def test_default_listing_excludes_archived_and_deleted(client, db):
     assert "Deleted Doc" not in titles
 
     # deleted_at is excluded from listings unconditionally (per spec: "always"),
-    # even when explicitly filtering status=archived — a manually-archived doc
-    # (status=archived, deleted_at NULL) would show up here, but a soft-deleted
-    # one never does via the list endpoint. Direct GET by id still works
-    # regardless, as covered by test_delete_sets_archived_and_deleted_at_file_stays_downloadable.
-    archived_listing = client.get("/api/documents?status=archived", headers=auth_headers(user)).json()
-    archived_titles = {d["title"] for d in archived_listing}
-    assert "Deleted Doc" not in archived_titles
+    # regardless of status filter — soft-deleted docs never appear via the list
+    # endpoint (status stays whatever it was; delete no longer forces "archived").
+    # Direct GET by id still works regardless, as covered by
+    # test_delete_sets_deleted_at_without_changing_status_file_stays_downloadable.
+    draft_listing = client.get("/api/documents?status=draft", headers=auth_headers(user)).json()
+    draft_titles = {d["title"] for d in draft_listing}
+    assert "Deleted Doc" not in draft_titles
 
     still_fetchable = client.get(f"/api/documents/{deleted.json()['id']}", headers=auth_headers(user))
     assert still_fetchable.status_code == 200
-    assert still_fetchable.json()["status"] == "archived"
+    assert still_fetchable.json()["status"] == "draft"
+    assert still_fetchable.json()["deleted_at"] is not None
 
 
 def test_list_filters_by_doc_type_tag_and_q(client, db):
@@ -273,3 +279,121 @@ def test_service_key_document_create_requires_acting_user(client, db):
     files = {"file": ("f.txt", io.BytesIO(b"content"), "text/plain")}
     resp = client.post("/api/documents", data={"metadata": json.dumps(metadata)}, files=files, headers=headers)
     assert resp.status_code == 400
+
+
+def test_human_upload_does_not_auto_assign_owner(client, db):
+    # Deliberate: an Uploader-only grant must stay weaker than Editor for
+    # documents that grantee creates — ownership is opt-in (assigned later by
+    # an admin/superadmin), never a side effect of uploading.
+    user = make_user(db, email="noautoowner@example.com")
+    department = Department(name="NoAutoOwnerDept")
+    db.add(department)
+    db.flush()
+    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.commit()
+
+    resp = _create_document(client, auth_headers(user), department.id)
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["owner_id"] is None
+    assert body["owner_email"] is None
+
+
+def test_service_key_upload_gets_no_owner(client, db):
+    api_key = ApiKey(name="owner-test-app", hashed_key=hash_api_key("owner-test-raw-key"), key_prefix="owner-test-")
+    department = Department(name="ServiceOwnerDept")
+    db.add_all([api_key, department])
+    db.commit()
+
+    headers = {"Authorization": "Bearer owner-test-raw-key"}
+    metadata = {"title": "No Owner Doc", "doc_type": "policy", "department_id": str(department.id), "acting_user": "svc@example.com"}
+    files = {"file": ("f.txt", io.BytesIO(b"content"), "text/plain")}
+    resp = client.post("/api/documents", data={"metadata": json.dumps(metadata)}, files=files, headers=headers)
+    assert resp.status_code == 200
+    assert resp.json()["owner_id"] is None
+
+
+def test_admin_can_assign_initial_owner(client, db):
+    creator = make_user(db, email="assign-creator@example.com")
+    new_owner = make_user(db, email="assign-new-owner@example.com")
+    department = Department(name="AssignOwnerDept")
+    db.add(department)
+    db.flush()
+    db.add(Grant(user_id=creator.id, role=GrantRole.admin, department_id=department.id))
+    db.commit()
+
+    doc_id = _create_document(client, auth_headers(creator), department.id).json()["id"]
+    assert client.get(f"/api/documents/{doc_id}", headers=auth_headers(creator)).json()["owner_id"] is None
+
+    resp = client.patch(f"/api/documents/{doc_id}", json={"owner_id": str(new_owner.id)}, headers=auth_headers(creator))
+    assert resp.status_code == 200
+    assert resp.json()["owner_id"] == str(new_owner.id)
+
+
+def test_owner_can_reassign_ownership(client, db):
+    admin = make_user(db, email="reassign-admin@example.com")
+    owner = make_user(db, email="reassign-owner@example.com")
+    new_owner = make_user(db, email="reassign-new-owner@example.com")
+    department = Department(name="ReassignDept")
+    db.add(department)
+    db.flush()
+    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.commit()
+
+    doc_id = _create_document(client, auth_headers(admin), department.id).json()["id"]
+    client.patch(f"/api/documents/{doc_id}", json={"owner_id": str(owner.id)}, headers=auth_headers(admin))
+
+    # `owner` holds no scope grant at all here — only ownership itself grants
+    # them enough access (admin, per resolve_document_role) to reassign further.
+    resp = client.patch(f"/api/documents/{doc_id}", json={"owner_id": str(new_owner.id)}, headers=auth_headers(owner))
+    assert resp.status_code == 200
+    assert resp.json()["owner_id"] == str(new_owner.id)
+
+
+def test_unrelated_editor_cannot_assign_ownership(client, db):
+    admin = make_user(db, email="unrel-admin@example.com")
+    editor = make_user(db, email="unrel-editor@example.com")
+    department = Department(name="UnrelatedReassignDept")
+    db.add(department)
+    db.flush()
+    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=editor.id, role=GrantRole.editor, department_id=department.id))
+    db.commit()
+
+    doc_id = _create_document(client, auth_headers(admin), department.id).json()["id"]
+
+    resp = client.patch(f"/api/documents/{doc_id}", json={"owner_id": str(editor.id)}, headers=auth_headers(editor))
+    assert resp.status_code == 403
+
+
+def test_document_admin_can_reassign_ownership(client, db):
+    admin = make_user(db, email="admin-reassign-admin@example.com")
+    first_owner = make_user(db, email="admin-reassign-first@example.com")
+    department = Department(name="AdminReassignDept")
+    db.add(department)
+    db.flush()
+    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.commit()
+
+    doc_id = _create_document(client, auth_headers(admin), department.id).json()["id"]
+    client.patch(f"/api/documents/{doc_id}", json={"owner_id": str(first_owner.id)}, headers=auth_headers(admin))
+
+    resp = client.patch(f"/api/documents/{doc_id}", json={"owner_id": str(admin.id)}, headers=auth_headers(admin))
+    assert resp.status_code == 200
+    assert resp.json()["owner_id"] == str(admin.id)
+
+
+def test_reassign_to_nonexistent_user_404s(client, db):
+    admin = make_user(db, email="ghost-admin@example.com")
+    department = Department(name="GhostOwnerDept")
+    db.add(department)
+    db.flush()
+    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.commit()
+
+    doc_id = _create_document(client, auth_headers(admin), department.id).json()["id"]
+
+    resp = client.patch(
+        f"/api/documents/{doc_id}", json={"owner_id": "00000000-0000-0000-0000-000000000000"}, headers=auth_headers(admin)
+    )
+    assert resp.status_code == 404

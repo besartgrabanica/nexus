@@ -1,12 +1,13 @@
 import { cn } from '@/lib/utils'
 
-export function Card({ children, className }: { children: React.ReactNode; className?: string }) {
+export function Card({ children, className, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
         'bg-card border border-border rounded-xl shadow-sm transition-shadow hover:shadow-md',
         className,
       )}
+      {...rest}
     >
       {children}
     </div>

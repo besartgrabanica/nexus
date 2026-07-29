@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Select } from '@/components/ui/Input'
 import { useDepartments, useDivisions, useProjects } from '@/hooks/useOrg'
 import type { ScopeRef } from '@/types'
@@ -11,6 +11,16 @@ type ParentType = 'department' | 'project'
 export function ScopePicker({ value, onChange }: { value: ScopeRef | null; onChange: (scope: ScopeRef | null) => void }) {
   const [parentType, setParentType] = useState<ParentType>('department')
   const [parentId, setParentId] = useState<string>('')
+
+  // Sync from an externally-supplied value (e.g. a caller pre-filling a
+  // default scope) — without this, the dropdowns silently show "Select…"
+  // even though `value` (and therefore what actually gets submitted) is
+  // already set, which is misleading rather than just cosmetic.
+  useEffect(() => {
+    if (!value || value.type === 'division') return // no parent info to resolve a division-only ref from
+    setParentType(value.type)
+    setParentId(value.id)
+  }, [value])
 
   const { data: departments = [] } = useDepartments()
   const { data: projects = [] } = useProjects()

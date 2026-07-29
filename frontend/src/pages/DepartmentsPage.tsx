@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/Input'
 import { Dialog } from '@/components/ui/Dialog'
 import { DivisionsPanel } from '@/components/org/DivisionsPanel'
 import { GrantsPanel } from '@/components/org/GrantsPanel'
+import { MetadataFieldsPanel } from '@/components/org/MetadataFieldsPanel'
+import { RetentionPolicyPanel } from '@/components/org/RetentionPolicyPanel'
 import { toast } from '@/store/toast'
 import type { Department } from '@/types'
 
@@ -79,6 +81,14 @@ export function DepartmentsPage() {
             <section>
               <h3 className="text-xs font-bold uppercase text-muted-foreground mb-2">Access</h3>
               <GrantsPanel scopeType="department" scopeId={managing.id} />
+            </section>
+            <section>
+              <h3 className="text-xs font-bold uppercase text-muted-foreground mb-2">Custom metadata fields</h3>
+              <MetadataFieldsPanel scopeType="department" scopeId={managing.id} />
+            </section>
+            <section>
+              <h3 className="text-xs font-bold uppercase text-muted-foreground mb-2">Retention policy</h3>
+              <RetentionPolicyPanel scopeType="department" scopeId={managing.id} />
             </section>
           </div>
         </Dialog>

@@ -52,3 +52,25 @@ def save_version_file(document_id: uuid.UUID, version_id: uuid.UUID, upload_file
         raise
 
     return str(target_path), hasher.hexdigest(), size
+
+
+def save_version_bytes(document_id: uuid.UUID, version_id: uuid.UUID, filename: str, data: bytes) -> tuple[str, str, int]:
+    """Non-streaming counterpart to save_version_file, for callers that already
+    have the full body in memory (e.g. the WOPI PutFile handler, whose request
+    body Starlette has already buffered). Same path convention, same
+    MAX_UPLOAD_SIZE_MB enforcement, same never-overwrite guarantee."""
+    max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    if len(data) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File exceeds the {settings.MAX_UPLOAD_SIZE_MB}MB limit",
+        )
+
+    target_dir = document_dir(document_id)
+    target_dir.mkdir(parents=True, exist_ok=True)
+    target_path = target_dir / f"{version_id}_{_sanitize_filename(filename)}"
+
+    with open(target_path, "wb") as out:
+        out.write(data)
+
+    return str(target_path), hashlib.sha256(data).hexdigest(), len(data)

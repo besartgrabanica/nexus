@@ -16,6 +16,7 @@ router = APIRouter(prefix="/api/grants", tags=["grants"])
 @router.get("", response_model=list[GrantOut])
 def list_grants(
     user_id: uuid.UUID | None = None,
+    team_id: uuid.UUID | None = None,
     department_id: uuid.UUID | None = None,
     project_id: uuid.UUID | None = None,
     division_id: uuid.UUID | None = None,
@@ -35,6 +36,8 @@ def list_grants(
     query = db.query(Grant)
     if user_id:
         query = query.filter(Grant.user_id == user_id)
+    if team_id:
+        query = query.filter(Grant.team_id == team_id)
     if department_id:
         query = query.filter(Grant.department_id == department_id)
     if project_id:
@@ -51,6 +54,7 @@ def create_grant(payload: GrantCreate, current_user: User = Depends(get_current_
 
     grant = Grant(
         user_id=payload.user_id,
+        team_id=payload.team_id,
         role=payload.role,
         department_id=payload.department_id,
         project_id=payload.project_id,
@@ -61,7 +65,7 @@ def create_grant(payload: GrantCreate, current_user: User = Depends(get_current_
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This user already has a grant at this scope")
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This user/team already has a grant at this scope")
     db.refresh(grant)
     return grant
 

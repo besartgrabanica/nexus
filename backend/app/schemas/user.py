@@ -10,6 +10,7 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     email: str
+    username: str | None = None
     full_name: str
     is_active: bool
     is_superadmin: bool
@@ -26,3 +27,11 @@ class UserActiveUpdate(BaseModel):
 
 class UserSuperadminUpdate(BaseModel):
     is_superadmin: bool
+
+
+class UserSearchResult(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    email: str
+    username: str | None = None
+    full_name: str

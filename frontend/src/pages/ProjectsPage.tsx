@@ -11,6 +11,8 @@ import { Dialog } from '@/components/ui/Dialog'
 import { Badge } from '@/components/ui/Badge'
 import { DivisionsPanel } from '@/components/org/DivisionsPanel'
 import { GrantsPanel } from '@/components/org/GrantsPanel'
+import { MetadataFieldsPanel } from '@/components/org/MetadataFieldsPanel'
+import { RetentionPolicyPanel } from '@/components/org/RetentionPolicyPanel'
 import { toast } from '@/store/toast'
 import type { Project } from '@/types'
 
@@ -89,6 +91,14 @@ export function ProjectsPage() {
             <section>
               <h3 className="text-xs font-bold uppercase text-muted-foreground mb-2">Access</h3>
               <GrantsPanel scopeType="project" scopeId={managing.id} />
+            </section>
+            <section>
+              <h3 className="text-xs font-bold uppercase text-muted-foreground mb-2">Custom metadata fields</h3>
+              <MetadataFieldsPanel scopeType="project" scopeId={managing.id} />
+            </section>
+            <section>
+              <h3 className="text-xs font-bold uppercase text-muted-foreground mb-2">Retention policy</h3>
+              <RetentionPolicyPanel scopeType="project" scopeId={managing.id} />
             </section>
           </div>
         </Dialog>

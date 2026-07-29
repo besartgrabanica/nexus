@@ -1,14 +1,27 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Download, Upload, Archive } from 'lucide-react'
+import { ArrowLeft, Download, Upload, Archive, Pencil, Share2, Users } from 'lucide-react'
 import api from '@/lib/api'
 import { downloadVersion } from '@/lib/download'
 import { useDocument, useDocumentVersions } from '@/hooks/useDocuments'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge, STATUS_VARIANT } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
+import { Dialog } from '@/components/ui/Dialog'
 import { NewVersionDialog } from '@/components/documents/NewVersionDialog'
+import { CheckoutBanner } from '@/components/documents/CheckoutBanner'
+import { LegalHoldControl } from '@/components/documents/LegalHoldControl'
+import { OwnerControl } from '@/components/documents/OwnerControl'
+import { DocumentSharePanel } from '@/components/documents/DocumentSharePanel'
+import { MetadataForm } from '@/components/documents/MetadataForm'
+import { ApprovalPanel } from '@/components/documents/ApprovalPanel'
+import { SubscribeButton } from '@/components/documents/SubscribeButton'
+import { ShareLinkDialog } from '@/components/documents/ShareLinkDialog'
+import { PreviewPane } from '@/components/documents/preview/PreviewPane'
+import { TextEditorDialog } from '@/components/documents/TextEditorDialog'
+import { CollaboraEditor } from '@/components/documents/CollaboraEditor'
+import { previewKindForMime } from '@/lib/preview'
 import { formatDateTime, fileSize } from '@/lib/utils'
 import { toast } from '@/store/toast'
 
@@ -17,6 +30,10 @@ export function DocumentDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [versionDialogOpen, setVersionDialogOpen] = useState(false)
+  const [textEditorOpen, setTextEditorOpen] = useState(false)
+  const [collaboraOpen, setCollaboraOpen] = useState(false)
+  const [shareDialogOpen, setShareDialogOpen] = useState(false)
+  const [sharePanelOpen, setSharePanelOpen] = useState(false)
 
   const { data: document, isLoading } = useDocument(documentId)
   const { data: versions = [] } = useDocumentVersions(documentId)
@@ -34,6 +51,10 @@ export function DocumentDetailPage() {
   if (isLoading || !document) return <div className="p-6 text-sm text-muted-foreground">Loading…</div>
 
   const latestVersionNumber = versions[0]?.version_number ?? 0
+  const currentVersion = versions.find((v) => v.id === document.current_version_id) ?? versions[0]
+  const previewKind = currentVersion ? previewKindForMime(currentVersion.mime_type) : 'unsupported'
+  const monacoLanguage = previewKind === 'xml' ? 'xml' : previewKind === 'markdown' ? 'markdown' : previewKind === 'text' ? 'plaintext' : null
+  const isCollaboraEditable = previewKind === 'docx' || previewKind === 'xlsx'
 
   return (
     <div className="p-6 max-w-3xl mx-auto">
@@ -51,9 +72,30 @@ export function DocumentDetailPage() {
             <div className="flex items-center gap-2 mt-1">
               <Badge variant={STATUS_VARIANT[document.status]}>{document.status}</Badge>
               <span className="text-xs text-muted-foreground">{document.doc_type}</span>
+              <LegalHoldControl document={document} />
+            </div>
+            <div className="mt-1.5">
+              <OwnerControl document={document} />
             </div>
           </div>
           <div className="flex gap-2">
+            <SubscribeButton documentId={document.id} />
+            <Button size="sm" variant="outline" onClick={() => setSharePanelOpen(true)}>
+              <Users className="w-3.5 h-3.5" /> Share with people
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setShareDialogOpen(true)}>
+              <Share2 className="w-3.5 h-3.5" /> Share link
+            </Button>
+            {monacoLanguage && (
+              <Button size="sm" variant="outline" onClick={() => setTextEditorOpen(true)}>
+                <Pencil className="w-3.5 h-3.5" /> Edit
+              </Button>
+            )}
+            {isCollaboraEditable && (
+              <Button size="sm" variant="outline" onClick={() => setCollaboraOpen(true)}>
+                <Pencil className="w-3.5 h-3.5" /> Edit in Collabora
+              </Button>
+            )}
             <Button size="sm" variant="outline" onClick={() => setVersionDialogOpen(true)}>
               <Upload className="w-3.5 h-3.5" /> New version
             </Button>
@@ -74,6 +116,14 @@ export function DocumentDetailPage() {
           </div>
         </CardContent>
       </Card>
+
+      <CheckoutBanner documentId={document.id} />
+
+      <MetadataForm document={document} />
+
+      <ApprovalPanel document={document} />
+
+      {currentVersion && <PreviewPane documentId={document.id} versionId={currentVersion.id} mimeType={currentVersion.mime_type} />}
 
       <Card>
         <CardHeader>
@@ -120,6 +170,27 @@ export function DocumentDetailPage() {
         documentId={document.id}
         expectedVersionNumber={latestVersionNumber}
       />
+
+      {monacoLanguage && currentVersion && (
+        <TextEditorDialog
+          open={textEditorOpen}
+          onClose={() => setTextEditorOpen(false)}
+          documentId={document.id}
+          versionId={currentVersion.id}
+          expectedVersionNumber={latestVersionNumber}
+          language={monacoLanguage}
+        />
+      )}
+
+      {isCollaboraEditable && (
+        <CollaboraEditor open={collaboraOpen} onClose={() => setCollaboraOpen(false)} documentId={document.id} />
+      )}
+
+      <ShareLinkDialog open={shareDialogOpen} onClose={() => setShareDialogOpen(false)} documentId={document.id} />
+
+      <Dialog open={sharePanelOpen} onClose={() => setSharePanelOpen(false)} title="Share with people" className="max-w-xl">
+        <DocumentSharePanel documentId={document.id} />
+      </Dialog>
     </div>
   )
 }

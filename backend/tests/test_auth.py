@@ -16,6 +16,23 @@ def test_login_success(client, db):
     assert body["access_token"] and body["refresh_token"]
 
 
+def test_login_with_username_instead_of_email(client, db):
+    make_user(db, email="hasusername@example.com", username="hasusername")
+    db.commit()
+
+    resp = client.post("/api/auth/token", data={"username": "hasusername", "password": "password123"})
+    assert resp.status_code == 200
+    assert resp.json()["access_token"]
+
+
+def test_login_still_works_with_email_when_username_is_set(client, db):
+    make_user(db, email="bothset@example.com", username="bothset")
+    db.commit()
+
+    resp = client.post("/api/auth/token", data={"username": "bothset@example.com", "password": "password123"})
+    assert resp.status_code == 200
+
+
 def test_login_wrong_password(client, db):
     make_user(db, email="wrong@example.com")
     db.commit()

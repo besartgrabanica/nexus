@@ -6,10 +6,17 @@ import { LoginPage } from '@/pages/LoginPage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { AcceptInvitePage } from '@/pages/AcceptInvitePage'
+import { AiQueryPage } from '@/pages/AiQueryPage'
 import { DocumentsPage } from '@/pages/DocumentsPage'
 import { DocumentDetailPage } from '@/pages/DocumentDetailPage'
+import { RecycleBinPage } from '@/pages/RecycleBinPage'
+import { SubscriptionsPage } from '@/pages/SubscriptionsPage'
+import { SharedDocumentPage } from '@/pages/SharedDocumentPage'
 import { DepartmentsPage } from '@/pages/DepartmentsPage'
 import { ProjectsPage } from '@/pages/ProjectsPage'
+import { TeamsPage } from '@/pages/TeamsPage'
+import { ThreadsPage } from '@/pages/ThreadsPage'
+import { ThreadDetailPage } from '@/pages/ThreadDetailPage'
 import { UsersPage } from '@/pages/UsersPage'
 import { Toaster } from '@/components/ui/Toaster'
 
@@ -30,6 +37,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/share/:token" element={<SharedDocumentPage />} />
         <Route path="/invite/:token" element={<AcceptInvitePage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
@@ -44,8 +52,14 @@ export default function App() {
           <Route index element={<Navigate to="/documents" replace />} />
           <Route path="documents" element={<DocumentsPage />} />
           <Route path="documents/:documentId" element={<DocumentDetailPage />} />
+          <Route path="ai-query" element={<AiQueryPage />} />
+          <Route path="threads" element={<ThreadsPage />} />
+          <Route path="threads/:threadId" element={<ThreadDetailPage />} />
+          <Route path="recycle-bin" element={<RecycleBinPage />} />
+          <Route path="subscriptions" element={<SubscriptionsPage />} />
           <Route path="departments" element={<DepartmentsPage />} />
           <Route path="projects" element={<ProjectsPage />} />
+          <Route path="teams" element={<TeamsPage />} />
           <Route path="users" element={<UsersPage />} />
         </Route>
       </Routes>

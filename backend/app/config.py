@@ -33,6 +33,19 @@ class Settings(BaseSettings):
 
     FRONTEND_URL: str = "http://localhost:3000"
 
+    # Collabora Online / WOPI integration
+    WOPI_TOKEN_TTL_MINUTES: int = 480
+    COLLABORA_WOPI_HOST_REGEX: str = ""
+
+    # AI / embeddings — provider API keys. Which provider/model is actually
+    # active is chosen at runtime via the platform_settings table (superadmin-
+    # editable), not here; these are just the secrets each provider needs.
+    MISTRAL_API_KEY: str | None = None
+    VOYAGE_API_KEY: str | None = None
+    ANTHROPIC_API_KEY: str | None = None
+    OPENAI_API_KEY: str | None = None
+    GEMINI_API_KEY: str | None = None
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 

@@ -2,10 +2,39 @@ import pytest
 from fastapi import HTTPException
 
 from app.core.auth_deps import Principal
-from app.core.permissions import Scope, check_access, list_accessible_scope_ids, resolve_effective_role
-from app.models import Department, Division, Grant, GrantRole, Project
+from app.core.permissions import (
+    Scope,
+    check_access,
+    check_document_access,
+    filter_documents_by_access,
+    has_document_access,
+    list_accessible_scope_ids,
+    resolve_document_role,
+    resolve_effective_role,
+)
+from app.models import Department, Division, Document, DocumentShare, Grant, GrantRole, Project, Team, TeamMembership
 
 from tests.conftest import make_user
+
+
+def _make_team(db, name, *members):
+    team = Team(name=name)
+    db.add(team)
+    db.flush()
+    for user in members:
+        db.add(TeamMembership(team_id=team.id, user_id=user.id))
+    db.flush()
+    return team
+
+
+def _make_document(db, *, department_id=None, project_id=None, division_id=None, owner_id=None, title="Doc"):
+    document = Document(
+        title=title, doc_type="policy", department_id=department_id, project_id=project_id, division_id=division_id,
+        owner_id=owner_id,
+    )
+    db.add(document)
+    db.flush()
+    return document
 
 
 def test_deny_by_default(db):
@@ -148,3 +177,182 @@ def test_list_accessible_scope_ids_includes_inherited_divisions(db):
 def test_list_accessible_scope_ids_unrestricted_for_superadmin(db):
     user = make_user(db, superadmin=True)
     assert list_accessible_scope_ids(db, Principal(user=user)) is None
+
+
+# --- Team-aware resolve_effective_role / list_accessible_scope_ids ---------
+
+
+def test_team_grant_alone_works(db):
+    user = make_user(db)
+    department = Department(name="TeamOnlyDept")
+    db.add(department)
+    db.flush()
+    team = _make_team(db, "Solo Team", user)
+    db.add(Grant(team_id=team.id, role=GrantRole.editor, department_id=department.id))
+    db.flush()
+
+    assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.editor
+
+
+def test_team_and_individual_grant_combine_via_max_team_higher(db):
+    user = make_user(db)
+    department = Department(name="MaxTeamHigherDept")
+    db.add(department)
+    db.flush()
+    team = _make_team(db, "Higher Team", user)
+    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(team_id=team.id, role=GrantRole.admin, department_id=department.id))
+    db.flush()
+
+    assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.admin
+
+
+def test_team_and_individual_grant_combine_via_max_individual_higher(db):
+    user = make_user(db)
+    department = Department(name="MaxIndividualHigherDept")
+    db.add(department)
+    db.flush()
+    team = _make_team(db, "Lower Team", user)
+    db.add(Grant(user_id=user.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(team_id=team.id, role=GrantRole.viewer, department_id=department.id))
+    db.flush()
+
+    assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.admin
+
+
+def test_most_specific_division_still_wins_with_team_grants(db):
+    user = make_user(db)
+    department = Department(name="TeamDivisionDept")
+    db.add(department)
+    db.flush()
+    division = Division(name="TeamDivision", department_id=department.id)
+    db.add(division)
+    db.flush()
+    team = _make_team(db, "Division Team", user)
+    db.add(Grant(user_id=user.id, role=GrantRole.editor, department_id=department.id))
+    db.add(Grant(team_id=team.id, role=GrantRole.viewer, division_id=division.id))
+    db.flush()
+
+    # Most-specific (division) still wins even though it's lower, exactly as
+    # with individual grants — a team grant at the division counts the same
+    # as a direct one for this override rule.
+    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.viewer
+    assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.editor
+
+
+def test_list_accessible_scope_ids_max_combines_team_and_individual(db):
+    user = make_user(db)
+    department = Department(name="ListMaxDept")
+    db.add(department)
+    db.flush()
+    team = _make_team(db, "List Max Team", user)
+    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(team_id=team.id, role=GrantRole.admin, department_id=department.id))
+    db.flush()
+
+    dept_ids, _, _ = list_accessible_scope_ids(db, Principal(user=user), GrantRole.admin)
+    assert department.id in dept_ids  # only reachable if the two grants were MAX-combined, not just the individual one
+
+
+# --- Document ownership + direct sharing -----------------------------------
+
+
+def test_owner_always_has_full_control_with_zero_grants(db):
+    owner = make_user(db, email="owner@example.com")
+    department = Department(name="OwnerOnlyDept")
+    db.add(department)
+    db.flush()
+    document = _make_document(db, department_id=department.id, owner_id=owner.id)
+
+    assert resolve_document_role(db, Principal(user=owner), document) == GrantRole.admin
+
+
+def test_resolve_document_role_denies_when_nothing_applies(db):
+    user = make_user(db)
+    department = Department(name="DenyDocDept")
+    db.add(department)
+    db.flush()
+    document = _make_document(db, department_id=department.id)
+
+    assert resolve_document_role(db, Principal(user=user), document) is None
+    with pytest.raises(HTTPException) as exc_info:
+        check_document_access(db, Principal(user=user), GrantRole.viewer, document)
+    assert exc_info.value.status_code == 403
+    assert has_document_access(db, Principal(user=user), GrantRole.viewer, document) is False
+
+
+def test_document_share_is_additive_and_never_downgrades(db):
+    user = make_user(db)
+    department = Department(name="AdditiveDept")
+    db.add(department)
+    db.flush()
+    db.add(Grant(user_id=user.id, role=GrantRole.editor, department_id=department.id))
+    document = _make_document(db, department_id=department.id)
+    db.flush()
+    sharer = make_user(db, email="sharer@example.com")
+    db.add(DocumentShare(document_id=document.id, user_id=user.id, role=GrantRole.viewer, created_by=sharer.id))
+    db.flush()
+
+    # A lower-role share must not downgrade the editor access already held
+    # via the department scope grant.
+    assert resolve_document_role(db, Principal(user=user), document) == GrantRole.editor
+
+
+def test_document_share_gives_exactly_shared_role_with_no_scope_access(db):
+    user = make_user(db)
+    department = Department(name="ShareOnlyDept")
+    db.add(department)
+    db.flush()
+    document = _make_document(db, department_id=department.id)  # user has no grant here at all
+    sharer = make_user(db, email="sharer2@example.com")
+    db.add(DocumentShare(document_id=document.id, user_id=user.id, role=GrantRole.editor, created_by=sharer.id))
+    db.flush()
+
+    assert resolve_document_role(db, Principal(user=user), document) == GrantRole.editor
+
+
+def test_document_share_via_team_gives_exactly_shared_role(db):
+    user = make_user(db)
+    department = Department(name="TeamShareOnlyDept")
+    db.add(department)
+    db.flush()
+    document = _make_document(db, department_id=department.id)
+    team = _make_team(db, "Share Team", user)
+    sharer = make_user(db, email="sharer3@example.com")
+    db.add(DocumentShare(document_id=document.id, team_id=team.id, role=GrantRole.uploader, created_by=sharer.id))
+    db.flush()
+
+    assert resolve_document_role(db, Principal(user=user), document) == GrantRole.uploader
+
+
+def test_filter_documents_by_access_surfaces_owned_and_shared_documents(db):
+    user = make_user(db)
+    hidden_department = Department(name="FilterHiddenDept")  # user has no grant here
+    db.add(hidden_department)
+    db.flush()
+    owned_doc = _make_document(db, department_id=hidden_department.id, owner_id=user.id, title="Owned")
+    shared_doc = _make_document(db, department_id=hidden_department.id, title="Shared")
+    unreachable_doc = _make_document(db, department_id=hidden_department.id, title="Unreachable")
+    sharer = make_user(db, email="sharer4@example.com")
+    db.add(DocumentShare(document_id=shared_doc.id, user_id=user.id, role=GrantRole.viewer, created_by=sharer.id))
+    db.commit()
+
+    results = filter_documents_by_access(db.query(Document), Principal(user=user), db).all()
+    result_ids = {d.id for d in results}
+    assert owned_doc.id in result_ids
+    assert shared_doc.id in result_ids
+    assert unreachable_doc.id not in result_ids
+
+
+def test_filter_documents_by_access_respects_min_role_for_shares(db):
+    user = make_user(db)
+    department = Department(name="FilterMinRoleDept")
+    db.add(department)
+    db.flush()
+    low_share_doc = _make_document(db, department_id=department.id, title="LowShare")
+    sharer = make_user(db, email="sharer5@example.com")
+    db.add(DocumentShare(document_id=low_share_doc.id, user_id=user.id, role=GrantRole.viewer, created_by=sharer.id))
+    db.commit()
+
+    results = filter_documents_by_access(db.query(Document), Principal(user=user), db, min_role=GrantRole.editor).all()
+    assert low_share_doc.id not in {d.id for d in results}

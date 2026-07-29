@@ -6,6 +6,14 @@ os.environ.setdefault("DATABASE_URL", "postgresql://nexus_user:nexus_pass@localh
 os.environ.setdefault("SECRET_KEY", "test-secret-key")
 os.environ.setdefault("NEXUS_ROOT_ADMIN_KEY", "test-root-admin-key")
 
+# Force SMTP dry-run mode unconditionally (not setdefault) — Settings reads
+# backend/.env directly via pydantic-settings when no OS env var is already
+# set, so if that local .env ever has real SMTP credentials in it (e.g. for
+# running the app itself against a real mail relay), tests would otherwise
+# silently attempt real SMTP connections to a third-party server. Test
+# hermeticity must not depend on what happens to be in a local .env file.
+os.environ["SMTP_HOST"] = ""
+
 _storage_dir = tempfile.mkdtemp(prefix="nexus_test_storage_")
 os.environ["STORAGE_ROOT"] = _storage_dir
 
@@ -67,9 +75,10 @@ def operations_department(db):
     return db.query(Department).filter(Department.name == "Operations").first()
 
 
-def make_user(db, email="user@example.com", *, superadmin=False, active=True) -> User:
+def make_user(db, email="user@example.com", *, username=None, superadmin=False, active=True) -> User:
     user = User(
         email=email,
+        username=username,
         full_name="Test User",
         hashed_password=hash_password("password123"),
         is_superadmin=superadmin,

@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: nexus_db
     restart: unless-stopped
     environment:
@@ -34,6 +34,24 @@ services:
     restart: unless-stopped
     ports:
       - "3000:80"
+    depends_on:
+      - backend
+
+  # Self-hosted Office editing engine (docx/xlsx/pptx) via the WOPI protocol.
+  # Not exposed on a published port — reached only via the frontend's nginx
+  # proxy (see frontend/nginx.conf's /browser//cool/ locations) so the
+  # editor iframe and WOPI calls stay same-origin with the rest of the app.
+  collabora:
+    image: collabora/code:24.04.13.2.1
+    container_name: nexus_collabora
+    restart: unless-stopped
+    cap_add:
+      - MKNOD
+    environment:
+      # Collabora's own allowlist of WOPI hosts it will accept WOPISrc URLs
+      # from — must match this deployment's public origin (FRONTEND_URL).
+      - aliasgroup1=${COLLABORA_WOPI_HOST_REGEX:?set COLLABORA_WOPI_HOST_REGEX in .env, e.g. https://nexus.example.com}
+      - extra_params=--o:ssl.enable=false --o:ssl.termination=true
     depends_on:
       - backend
 

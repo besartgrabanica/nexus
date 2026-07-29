@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import api from '@/lib/api'
-import type { Document, DocumentVersion } from '@/types'
+import type { Document, DocumentSearchResult, DocumentVersion } from '@/types'
 
 export interface DocumentFilters {
   doc_type?: string
@@ -32,5 +32,13 @@ export function useDocumentVersions(id: string | undefined) {
     queryKey: ['document-versions', id],
     queryFn: async () => (await api.get<DocumentVersion[]>(`/documents/${id}/versions`)).data,
     enabled: Boolean(id),
+  })
+}
+
+export function useDocumentSearch(q: string) {
+  return useQuery({
+    queryKey: ['document-search', q],
+    queryFn: async () => (await api.get<DocumentSearchResult[]>('/documents/search', { params: { q } })).data,
+    enabled: q.trim().length > 0,
   })
 }

@@ -1,12 +1,18 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { FileText, Building2, Briefcase, Users, LogOut } from 'lucide-react'
+import { FileText, Building2, Briefcase, Users, Users2, LogOut, Trash2, Bell, Sparkles, MessageSquare } from 'lucide-react'
 import { useAuthStore } from '@/store/auth'
 import { cn } from '@/lib/utils'
+import logo from '@/assets/kikxxl-logo.png'
 
 const navItems = [
   { to: '/documents', label: 'Documents', icon: FileText },
+  { to: '/ai-query', label: 'Ask AI', icon: Sparkles },
+  { to: '/threads', label: 'Threads', icon: MessageSquare },
+  { to: '/recycle-bin', label: 'Recycle bin', icon: Trash2 },
+  { to: '/subscriptions', label: 'Subscriptions', icon: Bell },
   { to: '/departments', label: 'Departments', icon: Building2 },
   { to: '/projects', label: 'Projects', icon: Briefcase },
+  { to: '/teams', label: 'Teams', icon: Users2 },
   { to: '/users', label: 'Users', icon: Users, superadminOnly: false },
 ]
 
@@ -17,8 +23,18 @@ export function Layout() {
   return (
     <div className="flex h-screen">
       <aside className="w-56 shrink-0 border-r border-border bg-card flex flex-col">
-        <div className="px-5 py-4 border-b border-border">
-          <span className="font-bold text-lg tracking-tight">Nexus</span>
+        <div className="border-b border-border">
+          <div className="px-8 pt-4">
+            <img src={logo} alt="KiKxxl Communication" className="w-full h-auto block" />
+          </div>
+          <div className="text-center py-3.5">
+            <p className="text-[1.7rem] font-black tracking-tight leading-none">
+              <span className="text-[#0f172a]">Ne</span>
+              <span className="text-[#1396D4]">x</span>
+              <span className="text-[#0f172a]">us</span>
+            </p>
+            <div className="h-[3px] w-9 bg-gradient-to-r from-primary to-[#38bdf8] mx-auto mt-2 rounded-full" />
+          </div>
         </div>
         <nav className="flex-1 px-3 py-4 space-y-1">
           {navItems.map((item) => (
