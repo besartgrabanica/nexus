@@ -125,7 +125,7 @@ export function ThreadDetailPage() {
   const orderedMessages = [...messages].reverse()
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="p-6 max-w-5xl">
       <button
         onClick={() => navigate('/threads')}
         className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-4"

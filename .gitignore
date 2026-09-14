@@ -16,6 +16,9 @@ frontend/tsconfig.tsbuildinfo
 backend/storage/
 .local_storage/
 
+# Runtime logs
+backend/logs/
+
 # Local-only preview compose file (not part of the deployment deliverable)
 docker-compose.local.yml
 

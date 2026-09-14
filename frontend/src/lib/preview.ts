@@ -18,6 +18,14 @@ export async function fetchVersionBlob(documentId: string, versionId: string): P
   return res.data
 }
 
+/** Already-extracted plain text (populated by the backend's text-extraction
+ * pipeline), not the raw file bytes — needed for formats like ODF where the
+ * raw file is a zip archive, not renderable as text directly. */
+export async function fetchVersionExtractedText(documentId: string, versionId: string): Promise<string | null> {
+  const res = await api.get(`/documents/${documentId}/versions/${versionId}/text`)
+  return res.data.content_text
+}
+
 /** Public share-link variants — hit /api/share/{token}/content instead of the
  * authenticated document endpoint. No Authorization header is required (the
  * token in the URL path is the credential), but the shared axios client
@@ -52,7 +60,18 @@ export const MARKDOWN_CONTENT_CLASSES =
   '[&_table]:border-collapse [&_table]:mb-3 [&_th]:border [&_th]:border-border [&_th]:px-2 [&_th]:py-1 ' +
   '[&_td]:border [&_td]:border-border [&_td]:px-2 [&_td]:py-1'
 
-export type PreviewKind = 'image' | 'pdf' | 'text' | 'markdown' | 'xml' | 'docx' | 'xlsx' | 'unsupported'
+export type PreviewKind =
+  | 'image'
+  | 'pdf'
+  | 'text'
+  | 'markdown'
+  | 'xml'
+  | 'docx'
+  | 'xlsx'
+  | 'odt'
+  | 'ods'
+  | 'odp'
+  | 'unsupported'
 
 export function previewKindForMime(mimeType: string): PreviewKind {
   if (mimeType.startsWith('image/')) return 'image'
@@ -62,5 +81,25 @@ export function previewKindForMime(mimeType: string): PreviewKind {
   if (mimeType === 'text/plain' || mimeType === 'text/csv') return 'text'
   if (mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') return 'docx'
   if (mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') return 'xlsx'
+  if (mimeType === 'application/vnd.oasis.opendocument.text') return 'odt'
+  if (mimeType === 'application/vnd.oasis.opendocument.spreadsheet') return 'ods'
+  if (mimeType === 'application/vnd.oasis.opendocument.presentation') return 'odp'
   return 'unsupported'
+}
+
+/** Human-readable label per PreviewKind — used for the document-type-name
+ * column and icon tooltips, kept alongside previewKindForMime since both are
+ * derived from the same mime-type classification. */
+export const PREVIEW_KIND_LABEL: Record<PreviewKind, string> = {
+  image: 'Image',
+  pdf: 'PDF',
+  text: 'Text',
+  markdown: 'Markdown',
+  xml: 'XML',
+  docx: 'Word Document',
+  xlsx: 'Excel Spreadsheet',
+  odt: 'OpenDocument Text',
+  ods: 'OpenDocument Spreadsheet',
+  odp: 'OpenDocument Presentation',
+  unsupported: 'File',
 }

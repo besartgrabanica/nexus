@@ -11,6 +11,8 @@ from app.models.invitation import Invitation
 from app.models.metadata_field import DocumentMetadataValue, MetadataFieldDefinition, MetadataFieldType
 from app.models.org import Department, Division, Project, ProjectDepartment
 from app.models.password_reset import PasswordResetToken
+from app.models.planner import PlannerTask, PlannerTaskAssignee, PlannerTaskDocument, PlannerTaskStatus, RaciRole
+from app.models.plane_integration import PlaneConnection, PlannerTaskPlaneLink
 from app.models.platform_settings import PlatformSetting
 from app.models.retention import RetentionPolicy
 from app.models.share_link import ShareLink
@@ -52,6 +54,13 @@ __all__ = [
     "Project",
     "ProjectDepartment",
     "PasswordResetToken",
+    "PlannerTask",
+    "PlannerTaskAssignee",
+    "PlannerTaskDocument",
+    "PlannerTaskStatus",
+    "RaciRole",
+    "PlaneConnection",
+    "PlannerTaskPlaneLink",
     "PlatformSetting",
     "RetentionPolicy",
     "ShareLink",

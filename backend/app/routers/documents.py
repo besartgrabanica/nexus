@@ -29,6 +29,7 @@ from app.schemas.document import (
     DocumentSearchResult,
     DocumentVersionMeta,
     DocumentVersionOut,
+    DocumentVersionTextOut,
     LegalHoldIn,
 )
 from app.services.audit import record_event
@@ -439,6 +440,29 @@ def list_versions(document_id: uuid.UUID, principal: Principal = Depends(get_pri
         .order_by(DocumentVersion.version_number.desc())
         .all()
     )
+
+
+@router.get("/{document_id}/versions/{version_id}/text", response_model=DocumentVersionTextOut)
+def get_version_text(
+    document_id: uuid.UUID,
+    version_id: uuid.UUID,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
+    """Exposes the already-extracted plain text for a version (populated by
+    text_extraction.extract_and_store into content_text) for external
+    integrations that need document content without parsing the original
+    file format themselves (e.g. ProcessStream seeding BPMN generation)."""
+    document = _get_document_or_404(db, document_id)
+    check_document_access(db, principal, GrantRole.viewer, document)
+
+    version = db.query(DocumentVersion).filter_by(id=version_id, document_id=document.id).first()
+    if not version:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Version not found")
+
+    record_event(db, document=document, version=version, event_type="text_accessed", principal=principal, request=request)
+    return DocumentVersionTextOut(content_text=version.content_text)
 
 
 @router.get("/{document_id}/versions/{version_id}/content")

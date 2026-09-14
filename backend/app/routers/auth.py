@@ -1,11 +1,12 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.auth_deps import get_current_user
+from app.core.rate_limit import limiter
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
 from app.database import get_db
 from app.models import Grant, PasswordResetToken, User
@@ -17,8 +18,12 @@ from datetime import datetime, timezone
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
+# Password-guessing surface — same per-IP throttling approach as the
+# unauthenticated /api/share/* endpoints (see public_share.py), just a
+# tighter limit since this one grants real account access on success.
 @router.post("/token", response_model=TokenResponse)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
+@limiter.limit("20/minute")
+def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db)):
     # OAuth2PasswordRequestForm's "username" field is the raw identifier the
     # user typed — accept either their email or their (optional) username.
     identifier = form_data.username

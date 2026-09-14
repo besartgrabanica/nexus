@@ -7,6 +7,7 @@ import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { AcceptInvitePage } from '@/pages/AcceptInvitePage'
 import { AiQueryPage } from '@/pages/AiQueryPage'
+import { HomePage } from '@/pages/HomePage'
 import { DocumentsPage } from '@/pages/DocumentsPage'
 import { DocumentDetailPage } from '@/pages/DocumentDetailPage'
 import { RecycleBinPage } from '@/pages/RecycleBinPage'
@@ -17,6 +18,11 @@ import { ProjectsPage } from '@/pages/ProjectsPage'
 import { TeamsPage } from '@/pages/TeamsPage'
 import { ThreadsPage } from '@/pages/ThreadsPage'
 import { ThreadDetailPage } from '@/pages/ThreadDetailPage'
+import { PlannerPage } from '@/pages/PlannerPage'
+import { PlannerCalendarPage } from '@/pages/PlannerCalendarPage'
+import { PlannerGanttPage } from '@/pages/PlannerGanttPage'
+import { PlannerRaciPage } from '@/pages/PlannerRaciPage'
+import { PlaneConnectionPage } from '@/pages/PlaneConnectionPage'
 import { UsersPage } from '@/pages/UsersPage'
 import { Toaster } from '@/components/ui/Toaster'
 
@@ -49,12 +55,18 @@ export default function App() {
             </RequireAuth>
           }
         >
-          <Route index element={<Navigate to="/documents" replace />} />
+          <Route index element={<Navigate to="/home" replace />} />
+          <Route path="home" element={<HomePage />} />
           <Route path="documents" element={<DocumentsPage />} />
           <Route path="documents/:documentId" element={<DocumentDetailPage />} />
           <Route path="ai-query" element={<AiQueryPage />} />
           <Route path="threads" element={<ThreadsPage />} />
           <Route path="threads/:threadId" element={<ThreadDetailPage />} />
+          <Route path="planner" element={<PlannerPage />} />
+          <Route path="planner/calendar" element={<PlannerCalendarPage />} />
+          <Route path="planner/gantt" element={<PlannerGanttPage />} />
+          <Route path="planner/raci" element={<PlannerRaciPage />} />
+          <Route path="integrations/plane" element={<PlaneConnectionPage />} />
           <Route path="recycle-bin" element={<RecycleBinPage />} />
           <Route path="subscriptions" element={<SubscriptionsPage />} />
           <Route path="departments" element={<DepartmentsPage />} />

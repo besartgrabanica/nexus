@@ -55,6 +55,10 @@ class DocumentVersionOut(BaseModel):
     created_at: datetime
 
 
+class DocumentVersionTextOut(BaseModel):
+    content_text: str | None
+
+
 class DocumentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
@@ -67,6 +71,7 @@ class DocumentOut(BaseModel):
     division_id: uuid.UUID | None
     folder_id: uuid.UUID | None
     current_version_id: uuid.UUID | None
+    current_version_mime_type: str | None = None
     owner_id: uuid.UUID | None = None
     owner_email: str | None = None
     deleted_at: datetime | None

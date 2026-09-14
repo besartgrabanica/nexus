@@ -32,7 +32,7 @@ export function AiQueryPage() {
   }
 
   return (
-    <div className="p-6 max-w-6xl mx-auto">
+    <div className="p-6 max-w-7xl">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-xl font-bold">Ask AI</h1>
       </div>

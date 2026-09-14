@@ -26,7 +26,7 @@ export function RecycleBinPage() {
   })
 
   return (
-    <div className="p-6 max-w-4xl mx-auto">
+    <div className="p-6 max-w-5xl">
       <h1 className="text-xl font-bold mb-6">Recycle bin</h1>
 
       <Card>

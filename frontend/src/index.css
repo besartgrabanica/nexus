@@ -2,6 +2,14 @@
 @tailwind components;
 @tailwind utilities;
 
+/* A single, uniform ~8% bump to the root font-size — since almost every
+ * Tailwind utility here (text-sm, p-3, h-9, gap-2, rounded-md, etc.) is
+ * defined in rem, this nudges buttons/fonts/spacing/icons up together
+ * proportionally without touching every component individually. */
+html {
+  font-size: 108%;
+}
+
 @layer base {
   :root {
     --background: 228 100% 97%;

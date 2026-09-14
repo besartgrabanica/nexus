@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Scale } from 'lucide-react'
 import api from '@/lib/api'
@@ -6,9 +7,22 @@ import { useAuthStore } from '@/store/auth'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
+import { DropdownMenuItem } from '@/components/ui/DropdownMenu'
 import { Textarea } from '@/components/ui/Input'
 import { toast } from '@/store/toast'
 import type { Document } from '@/types'
+
+/** Read-only status indicator, shown in the title/badges row regardless of
+ * role — separate from LegalHoldControl (the superadmin-only action, tucked
+ * in the "More" menu) so a plain viewer can still see hold status. */
+export function LegalHoldBadge({ document }: { document: Document }) {
+  if (!document.legal_hold) return null
+  return (
+    <Badge variant="destructive">
+      <Scale className="w-3 h-3 mr-1 inline" /> Legal hold
+    </Badge>
+  )
+}
 
 export function LegalHoldControl({ document }: { document: Document }) {
   const user = useAuthStore((s) => s.user)
@@ -36,40 +50,39 @@ export function LegalHoldControl({ document }: { document: Document }) {
     onError: () => toast('Could not clear legal hold', 'destructive'),
   })
 
-  if (!user?.is_superadmin && !document.legal_hold) return null
+  if (!user?.is_superadmin) return null
 
   return (
-    <div className="flex items-center gap-2">
-      {document.legal_hold && (
-        <Badge variant="destructive">
-          <Scale className="w-3 h-3 mr-1 inline" /> Legal hold
-        </Badge>
-      )}
-      {user?.is_superadmin && (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => (document.legal_hold ? clearHoldMutation.mutate() : setDialogOpen(true))}
-          loading={clearHoldMutation.isPending}
-        >
-          {document.legal_hold ? 'Clear legal hold' : 'Set legal hold'}
-        </Button>
-      )}
+    <>
+      <DropdownMenuItem
+        onClick={() => (document.legal_hold ? clearHoldMutation.mutate() : setDialogOpen(true))}
+        disabled={clearHoldMutation.isPending}
+      >
+        <Scale className="w-3.5 h-3.5" /> {document.legal_hold ? 'Clear legal hold' : 'Set legal hold'}
+      </DropdownMenuItem>
 
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} title="Set legal hold">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            setHoldMutation.mutate()
-          }}
-          className="space-y-3"
-        >
-          <Textarea placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} required rows={3} />
-          <Button type="submit" className="w-full" loading={setHoldMutation.isPending} disabled={!reason.trim()}>
-            Set legal hold
-          </Button>
-        </form>
-      </Dialog>
-    </div>
+      {/* Portaled to <body> — this item lives inside a DropdownMenu, whose
+          overlay (and everything in it) unmounts the instant any item is
+          clicked. Without the portal, opening this dialog and closing the
+          dropdown would happen in the same click, unmounting the dialog
+          before it ever became visible. */}
+      {createPortal(
+        <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} title="Set legal hold">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault()
+              setHoldMutation.mutate()
+            }}
+            className="space-y-3"
+          >
+            <Textarea placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} required rows={3} />
+            <Button type="submit" className="w-full" loading={setHoldMutation.isPending} disabled={!reason.trim()}>
+              Set legal hold
+            </Button>
+          </form>
+        </Dialog>,
+        globalThis.document.body,
+      )}
+    </>
   )
 }

@@ -4,7 +4,7 @@ import uuid
 
 logger = logging.getLogger("nexus.text_extraction")
 
-_SUPPORTED_EXTENSIONS = {".txt", ".md", ".xml", ".pdf", ".docx", ".xlsx", ".csv"}
+_SUPPORTED_EXTENSIONS = {".txt", ".md", ".xml", ".pdf", ".docx", ".xlsx", ".csv", ".odt", ".ods"}
 
 
 def is_extractable(file_path: str) -> bool:
@@ -29,6 +29,10 @@ def extract_text(file_path: str) -> str | None:
             return _extract_docx(file_path)
         if ext == ".xlsx":
             return _extract_xlsx(file_path)
+        if ext == ".odt":
+            return _extract_odt(file_path)
+        if ext == ".ods":
+            return _extract_ods(file_path)
     except Exception:
         logger.exception("Text extraction failed for %s", file_path)
         return None
@@ -71,6 +75,25 @@ def _extract_xlsx(file_path: str) -> str:
         for row in sheet.iter_rows(values_only=True):
             parts.extend(str(cell) for cell in row if cell is not None)
     return " ".join(parts)
+
+
+def _extract_odt(file_path: str) -> str:
+    from odf import teletype
+    from odf.opendocument import load
+    from odf.text import P
+
+    doc = load(file_path)
+    return "\n".join(teletype.extractText(p) for p in doc.getElementsByType(P))
+
+
+def _extract_ods(file_path: str) -> str:
+    from odf import teletype
+    from odf.opendocument import load
+    from odf.table import TableCell
+
+    doc = load(file_path)
+    parts = (teletype.extractText(cell) for cell in doc.getElementsByType(TableCell))
+    return " ".join(p for p in parts if p)
 
 
 def extract_and_store(version_id: uuid.UUID) -> None:

@@ -95,7 +95,12 @@ class Document(Base):
         cascade="all, delete-orphan",
         foreign_keys="DocumentVersion.document_id",
     )
-    current_version = relationship("DocumentVersion", foreign_keys=[current_version_id], post_update=True)
+    # selectin (not the default lazy="select") so listing many documents at
+    # once — list_documents/search_documents/recycle-bin — batches a single
+    # extra query for every current_version instead of one per row.
+    current_version = relationship(
+        "DocumentVersion", foreign_keys=[current_version_id], post_update=True, lazy="selectin"
+    )
     owner = relationship("User", foreign_keys=[owner_id])
 
     @property
@@ -104,6 +109,13 @@ class Document(Base):
         # other attribute) so the frontend doesn't need a second round-trip to
         # display the owner — mirrors CheckoutStatusOut.checked_out_by_email.
         return self.owner.email if self.owner else None
+
+    @property
+    def current_version_mime_type(self) -> str | None:
+        # Denormalized onto DocumentOut so the document list can show a
+        # file-type icon without an N+1 fetch per row — same reasoning as
+        # owner_email above.
+        return self.current_version.mime_type if self.current_version else None
 
 
 class DocumentVersion(Base):

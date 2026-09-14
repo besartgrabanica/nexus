@@ -37,7 +37,7 @@ export function UsersPage() {
 
   if (!currentUser?.is_superadmin) {
     return (
-      <div className="p-6 max-w-3xl mx-auto text-sm text-muted-foreground">
+      <div className="p-6 max-w-5xl text-sm text-muted-foreground">
         Only a Superadmin can view the full user directory. Ask a Department or Project Admin to invite you where you
         need access.
       </div>
@@ -45,7 +45,7 @@ export function UsersPage() {
   }
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="p-6 max-w-5xl">
       <h1 className="text-xl font-bold mb-6">Users</h1>
       <Card>
         {isLoading ? (

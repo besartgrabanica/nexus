@@ -75,6 +75,7 @@ export interface Document {
   division_id: string | null
   folder_id: string | null
   current_version_id: string | null
+  current_version_mime_type: string | null
   owner_id: string | null
   owner_email: string | null
   deleted_at: string | null
@@ -277,4 +278,76 @@ export interface MentionTarget {
   type: 'user' | 'team'
   id: string
   label: string
+}
+
+export type PlannerTaskStatus = 'not_started' | 'in_progress' | 'blocked' | 'done' | 'cancelled'
+export type RaciRole = 'responsible' | 'accountable' | 'consulted' | 'informed'
+
+export interface PlannerTaskDocument {
+  id: string
+  document_id: string
+  document_title: string | null
+  added_by: string
+  created_at: string
+}
+
+export interface PlannerTaskAssignee {
+  id: string
+  user_id: string | null
+  team_id: string | null
+  user_email: string | null
+  team_name: string | null
+  raci_role: RaciRole
+  added_by: string
+  created_at: string
+}
+
+export interface PlaneConnection {
+  id: string
+  base_url: string
+  workspace_slug: string
+  plane_project_id: string | null
+  plane_project_name: string | null
+  plane_module_id: string | null
+  plane_module_name: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface PlaneProject {
+  id: string
+  name: string
+  identifier: string | null
+}
+
+export interface PlaneModule {
+  id: string
+  name: string
+}
+
+export interface PlannerTaskPlaneLink {
+  id: string
+  task_id: string
+  plane_issue_id: string
+  last_pushed_at: string
+  plane_issue_url: string | null
+}
+
+export interface PlannerTask {
+  id: string
+  title: string
+  description: string | null
+  task_type: string
+  status: PlannerTaskStatus
+  parent_task_id: string | null
+  department_id: string | null
+  project_id: string | null
+  division_id: string | null
+  start_date: string | null
+  due_date: string | null
+  created_by: string
+  created_at: string
+  updated_at: string
+  documents: PlannerTaskDocument[]
+  assignees: PlannerTaskAssignee[]
 }

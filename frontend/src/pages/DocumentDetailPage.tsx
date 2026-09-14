@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Download, Upload, Archive, Pencil, Share2, Users } from 'lucide-react'
+import { ArrowLeft, Download, Upload, Archive, Pencil, Share2, Users, Eye, MoreVertical } from 'lucide-react'
 import api from '@/lib/api'
 import { downloadVersion } from '@/lib/download'
 import { useDocument, useDocumentVersions } from '@/hooks/useDocuments'
@@ -9,9 +9,10 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Badge, STATUS_VARIANT } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Dialog } from '@/components/ui/Dialog'
+import { DropdownMenu, DropdownMenuItem } from '@/components/ui/DropdownMenu'
 import { NewVersionDialog } from '@/components/documents/NewVersionDialog'
 import { CheckoutBanner } from '@/components/documents/CheckoutBanner'
-import { LegalHoldControl } from '@/components/documents/LegalHoldControl'
+import { LegalHoldControl, LegalHoldBadge } from '@/components/documents/LegalHoldControl'
 import { OwnerControl } from '@/components/documents/OwnerControl'
 import { DocumentSharePanel } from '@/components/documents/DocumentSharePanel'
 import { MetadataForm } from '@/components/documents/MetadataForm'
@@ -30,6 +31,7 @@ export function DocumentDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [versionDialogOpen, setVersionDialogOpen] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
   const [textEditorOpen, setTextEditorOpen] = useState(false)
   const [collaboraOpen, setCollaboraOpen] = useState(false)
   const [shareDialogOpen, setShareDialogOpen] = useState(false)
@@ -54,10 +56,10 @@ export function DocumentDetailPage() {
   const currentVersion = versions.find((v) => v.id === document.current_version_id) ?? versions[0]
   const previewKind = currentVersion ? previewKindForMime(currentVersion.mime_type) : 'unsupported'
   const monacoLanguage = previewKind === 'xml' ? 'xml' : previewKind === 'markdown' ? 'markdown' : previewKind === 'text' ? 'plaintext' : null
-  const isCollaboraEditable = previewKind === 'docx' || previewKind === 'xlsx'
+  const isCollaboraEditable = ['docx', 'xlsx', 'odt', 'ods', 'odp'].includes(previewKind)
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="p-6 max-w-5xl">
       <button
         onClick={() => navigate('/documents')}
         className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-4"
@@ -67,25 +69,23 @@ export function DocumentDetailPage() {
 
       <Card className="mb-4">
         <CardHeader>
-          <div>
-            <CardTitle className="text-base">{document.title}</CardTitle>
-            <div className="flex items-center gap-2 mt-1">
+          <div className="min-w-0">
+            <CardTitle className="text-base truncate">{document.title}</CardTitle>
+            <div className="flex items-center gap-2 mt-1 flex-wrap">
               <Badge variant={STATUS_VARIANT[document.status]}>{document.status}</Badge>
               <span className="text-xs text-muted-foreground">{document.doc_type}</span>
-              <LegalHoldControl document={document} />
+              <LegalHoldBadge document={document} />
             </div>
             <div className="mt-1.5">
               <OwnerControl document={document} />
             </div>
           </div>
-          <div className="flex gap-2">
-            <SubscribeButton documentId={document.id} />
-            <Button size="sm" variant="outline" onClick={() => setSharePanelOpen(true)}>
-              <Users className="w-3.5 h-3.5" /> Share with people
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setShareDialogOpen(true)}>
-              <Share2 className="w-3.5 h-3.5" /> Share link
-            </Button>
+          <div className="flex items-center gap-2 shrink-0">
+            {currentVersion && (
+              <Button size="sm" variant="default" onClick={() => setPreviewOpen(true)}>
+                <Eye className="w-3.5 h-3.5" /> Preview
+              </Button>
+            )}
             {monacoLanguage && (
               <Button size="sm" variant="outline" onClick={() => setTextEditorOpen(true)}>
                 <Pencil className="w-3.5 h-3.5" /> Edit
@@ -96,14 +96,30 @@ export function DocumentDetailPage() {
                 <Pencil className="w-3.5 h-3.5" /> Edit in Collabora
               </Button>
             )}
-            <Button size="sm" variant="outline" onClick={() => setVersionDialogOpen(true)}>
-              <Upload className="w-3.5 h-3.5" /> New version
+            <Button size="sm" variant="outline" onClick={() => setSharePanelOpen(true)}>
+              <Users className="w-3.5 h-3.5" /> Share
             </Button>
-            {document.status !== 'archived' && (
-              <Button size="sm" variant="destructive" onClick={() => archiveMutation.mutate()} loading={archiveMutation.isPending}>
-                <Archive className="w-3.5 h-3.5" /> Archive
-              </Button>
-            )}
+            <DropdownMenu
+              trigger={
+                <Button size="sm" variant="outline">
+                  <MoreVertical className="w-3.5 h-3.5" />
+                </Button>
+              }
+            >
+              <SubscribeButton documentId={document.id} asMenuItem />
+              <DropdownMenuItem onClick={() => setShareDialogOpen(true)}>
+                <Share2 className="w-3.5 h-3.5" /> Share link
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setVersionDialogOpen(true)}>
+                <Upload className="w-3.5 h-3.5" /> New version
+              </DropdownMenuItem>
+              <LegalHoldControl document={document} />
+              {document.status !== 'archived' && (
+                <DropdownMenuItem onClick={() => archiveMutation.mutate()} disabled={archiveMutation.isPending} className="text-destructive">
+                  <Archive className="w-3.5 h-3.5" /> Archive
+                </DropdownMenuItem>
+              )}
+            </DropdownMenu>
           </div>
         </CardHeader>
         <CardContent>
@@ -122,8 +138,6 @@ export function DocumentDetailPage() {
       <MetadataForm document={document} />
 
       <ApprovalPanel document={document} />
-
-      {currentVersion && <PreviewPane documentId={document.id} versionId={currentVersion.id} mimeType={currentVersion.mime_type} />}
 
       <Card>
         <CardHeader>
@@ -187,6 +201,12 @@ export function DocumentDetailPage() {
       )}
 
       <ShareLinkDialog open={shareDialogOpen} onClose={() => setShareDialogOpen(false)} documentId={document.id} />
+
+      {currentVersion && (
+        <Dialog open={previewOpen} onClose={() => setPreviewOpen(false)} title={document.title} className="max-w-4xl">
+          <PreviewPane documentId={document.id} versionId={currentVersion.id} mimeType={currentVersion.mime_type} />
+        </Dialog>
+      )}
 
       <Dialog open={sharePanelOpen} onClose={() => setSharePanelOpen(false)} title="Share with people" className="max-w-xl">
         <DocumentSharePanel documentId={document.id} />

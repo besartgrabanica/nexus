@@ -43,3 +43,18 @@ export const ROLE_VARIANT: Record<string, keyof typeof variants> = {
   editor: 'warning',
   admin: 'destructive',
 }
+
+export const RACI_VARIANT: Record<string, keyof typeof variants> = {
+  responsible: 'default',
+  accountable: 'destructive',
+  consulted: 'warning',
+  informed: 'muted',
+}
+
+export const PLANNER_STATUS_VARIANT: Record<string, keyof typeof variants> = {
+  not_started: 'muted',
+  in_progress: 'default',
+  blocked: 'destructive',
+  done: 'success',
+  cancelled: 'muted',
+}

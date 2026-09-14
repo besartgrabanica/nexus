@@ -27,6 +27,8 @@ from app.routers import (
     grants,
     invitations,
     metadata_fields,
+    plane_integration,
+    planner,
     platform_settings,
     projects,
     public_share,
@@ -118,6 +120,8 @@ app.include_router(admin_api_keys.router)
 app.include_router(platform_settings.router)
 app.include_router(ai_query.router)
 app.include_router(threads.router)
+app.include_router(planner.router)
+app.include_router(plane_integration.router)
 
 
 @app.get("/health")
