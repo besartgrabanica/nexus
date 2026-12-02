@@ -40,7 +40,7 @@ export function AiQueryPage() {
       <Card className="p-5 mb-6">
         <form onSubmit={handleSubmit} className="space-y-3">
           <Textarea
-            placeholder="Ask a question about the documents you have access to…"
+            placeholder="Ask a question about the documents and wiki pages you have access to…"
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             rows={3}
@@ -69,10 +69,16 @@ export function AiQueryPage() {
               <div className="text-xs font-medium text-muted-foreground mb-2">Sources</div>
               <ul className="space-y-1.5">
                 {result.citations.map((citation, i) => (
-                  <li key={`${citation.document_id}-${citation.chunk_index}-${i}`} className="text-sm">
-                    <Link to={`/documents/${citation.document_id}`} className="font-medium hover:text-primary">
+                  <li key={`${citation.page_id ?? citation.document_id}-${citation.chunk_index}-${i}`} className="text-sm">
+                    <Link
+                      to={citation.source_type === 'page' ? `/wiki/${citation.page_id}` : `/documents/${citation.document_id}`}
+                      className="font-medium hover:text-primary"
+                    >
                       {citation.document_title}
                     </Link>
+                    {citation.source_type === 'page' && (
+                      <span className="ml-2 text-xs text-muted-foreground">Wiki page</span>
+                    )}
                     <div className="text-xs text-muted-foreground line-clamp-1">{citation.snippet}</div>
                   </li>
                 ))}

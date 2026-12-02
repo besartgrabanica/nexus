@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import {
   Home,
   FileText,
+  BookOpen,
   Building2,
   Briefcase,
   Users,
@@ -38,6 +39,7 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
     label: 'Workspace',
     items: [
       { to: '/documents', label: 'Documents', icon: FileText },
+      { to: '/wiki', label: 'Wiki', icon: BookOpen },
       { to: '/ai-query', label: 'Ask AI', icon: Sparkles },
       { to: '/threads', label: 'Threads', icon: MessageSquare },
     ],

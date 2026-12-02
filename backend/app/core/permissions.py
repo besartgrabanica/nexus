@@ -17,6 +17,7 @@ from app.models import (
     Thread,
     ThreadDocument,
     ThreadParticipant,
+    WikiPage,
 )
 from app.models.grant import ROLE_RANK
 
@@ -275,6 +276,23 @@ def filter_documents_by_access(query, principal: Principal, db: Session, min_rol
         )
         clauses.append(Document.id.in_(shared_document_ids))
     return query.filter(or_(*clauses))
+
+
+def filter_wiki_pages_by_access(query, principal: Principal, db: Session, min_role: GrantRole = GrantRole.viewer):
+    """RBAC scope filter for any query selecting from WikiPage. Wiki pages
+    are purely scope-governed (no per-page owner or direct share), so this
+    is filter_documents_by_access minus those two additive branches."""
+    accessible = list_accessible_scope_ids(db, principal, min_role)
+    if accessible is None:
+        return query
+    department_ids, project_ids, division_ids = accessible
+    return query.filter(
+        or_(
+            WikiPage.department_id.in_(department_ids) if department_ids else false(),
+            WikiPage.project_id.in_(project_ids) if project_ids else false(),
+            WikiPage.division_id.in_(division_ids) if division_ids else false(),
+        )
+    )
 
 
 def _thread_visibility_mode(db: Session) -> str:

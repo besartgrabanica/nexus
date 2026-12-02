@@ -182,9 +182,13 @@ export interface ScopeRef {
 }
 
 export interface AiCitation {
-  document_id: string
+  /** 'page' = a wiki page (page_id set); 'document' = a document (document_id set). */
+  source_type: 'document' | 'page'
+  document_id: string | null
+  /** Title of the source — the document's or the wiki page's. */
   document_title: string
-  version_id: string
+  version_id: string | null
+  page_id: string | null
   chunk_index: number
   snippet: string
 }
@@ -350,4 +354,62 @@ export interface PlannerTask {
   updated_at: string
   documents: PlannerTaskDocument[]
   assignees: PlannerTaskAssignee[]
+}
+
+export interface WikiSpace {
+  type: ScopeType
+  id: string
+  name: string
+  parent_type: 'department' | 'project' | null
+  parent_id: string | null
+  parent_name: string | null
+  can_edit: boolean
+  page_count: number
+}
+
+/** Content-free page summary: tree nodes, recent list, backlinks, deleted list. */
+export interface WikiPageNode {
+  id: string
+  title: string
+  parent_page_id: string | null
+  position: number
+  department_id: string | null
+  project_id: string | null
+  division_id: string | null
+  revision_number: number
+  updated_by: string
+  updated_at: string
+  deleted_at: string | null
+}
+
+export interface WikiPage extends WikiPageNode {
+  content: string
+  created_by: string
+  created_at: string
+  can_edit: boolean
+  breadcrumb: { id: string; title: string }[]
+}
+
+export interface WikiSearchResult extends WikiPageNode {
+  snippet: string | null
+}
+
+export interface WikiRevision {
+  revision_number: number
+  title: string
+  change_note: string | null
+  created_by: string
+  created_at: string
+}
+
+export interface WikiRevisionDetail extends WikiRevision {
+  content: string
+}
+
+export interface WikiDiff {
+  from_revision: number | null
+  to_revision: number
+  from_title: string | null
+  to_title: string
+  lines: { op: 'equal' | 'add' | 'remove'; text: string }[]
 }

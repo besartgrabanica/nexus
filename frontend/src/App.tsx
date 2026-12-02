@@ -24,6 +24,11 @@ import { PlannerGanttPage } from '@/pages/PlannerGanttPage'
 import { PlannerRaciPage } from '@/pages/PlannerRaciPage'
 import { PlaneConnectionPage } from '@/pages/PlaneConnectionPage'
 import { UsersPage } from '@/pages/UsersPage'
+import { WikiHomePage } from '@/pages/WikiHomePage'
+import { WikiSpacePage } from '@/pages/WikiSpacePage'
+import { WikiPageView } from '@/pages/WikiPageView'
+import { WikiEditPage } from '@/pages/WikiEditPage'
+import { WikiHistoryPage } from '@/pages/WikiHistoryPage'
 import { Toaster } from '@/components/ui/Toaster'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -59,6 +64,12 @@ export default function App() {
           <Route path="home" element={<HomePage />} />
           <Route path="documents" element={<DocumentsPage />} />
           <Route path="documents/:documentId" element={<DocumentDetailPage />} />
+          <Route path="wiki" element={<WikiHomePage />} />
+          <Route path="wiki/new" element={<WikiEditPage />} />
+          <Route path="wiki/space/:scopeType/:scopeId" element={<WikiSpacePage />} />
+          <Route path="wiki/:pageId" element={<WikiPageView />} />
+          <Route path="wiki/:pageId/edit" element={<WikiEditPage />} />
+          <Route path="wiki/:pageId/history" element={<WikiHistoryPage />} />
           <Route path="ai-query" element={<AiQueryPage />} />
           <Route path="threads" element={<ThreadsPage />} />
           <Route path="threads/:threadId" element={<ThreadDetailPage />} />

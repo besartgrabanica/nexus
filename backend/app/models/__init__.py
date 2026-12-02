@@ -27,6 +27,7 @@ from app.models.thread import (
     ThreadParticipantReason,
 )
 from app.models.user import User
+from app.models.wiki import WikiPage, WikiPageChunk, WikiPageLink, WikiPageRevision
 from app.models.wopi import WopiAccessToken
 
 __all__ = [
@@ -74,5 +75,9 @@ __all__ = [
     "ThreadParticipant",
     "ThreadParticipantReason",
     "User",
+    "WikiPage",
+    "WikiPageChunk",
+    "WikiPageLink",
+    "WikiPageRevision",
     "WopiAccessToken",
 ]

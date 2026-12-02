@@ -294,6 +294,36 @@ Security properties worth knowing about before relying on this:
   treat a leaked share-link URL as a security incident requiring immediate revocation
   (`DELETE /api/documents/{id}/share-links/{link_id}`) — don't rely on expiry alone.
 
+## Wiki
+
+Wiki pages are markdown stored in the database (`wiki_pages`), not file blobs. Each
+page is filed under exactly one scope node (department / project / division) — the
+same "spaces" documents use — and can be nested under a parent page in that space.
+
+- **Permissions**: Viewer on the scope reads; **Editor** is required for every write
+  (create, edit, move, delete, restore). Uploader is not enough to create a page.
+  Pages have no per-page owner or direct share — access is purely scope-based, with
+  the same inheritance rules as everything else. Human users only: service API keys
+  are rejected on `/api/wiki/*`.
+- **History**: every save appends an immutable revision (`wiki_page_revisions`).
+  `GET .../revisions/{n}/diff` returns a line diff; restoring an old revision saves
+  it as a *new* revision, so history is never rewritten.
+- **Concurrent edits**: a save sends the `base_revision` it started from; if someone
+  else saved in between, the API answers `409` instead of overwriting.
+- **Links**: links in page content to `/wiki/<page id>` or `/documents/<document id>`
+  are recorded in `wiki_page_links` on save, which is what powers "Linked from".
+- **Delete** is soft (restorable from "Deleted pages" in the space sidebar) and is
+  refused while a page still has sub-pages.
+- **Search**: `GET /api/wiki/search?q=` — Postgres full-text over title + content,
+  title matches ranked first.
+- **Ask AI**: pages are chunked and embedded after each save (same provider settings
+  as documents) and are retrieved alongside document chunks, under the same
+  access-before-retrieval rule. `python -m app.scripts.backfill_embeddings` covers
+  wiki pages too — run it after switching embedding provider.
+
+The editor is a markdown source editor with a formatting toolbar and live preview;
+unsaved work is kept as a draft in the browser's local storage.
+
 ## Production deployment checklist
 
 - Put TLS termination (nginx/Caddy) in front of the compose stack — Nexus itself

@@ -17,9 +17,14 @@ class AiQueryIn(BaseModel):
 class CitationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    document_id: uuid.UUID
+    # "document" citations carry document_id + version_id; "page" citations
+    # (wiki pages) carry page_id instead. document_title holds the source's
+    # title in both cases.
+    source_type: Literal["document", "page"] = "document"
+    document_id: uuid.UUID | None = None
     document_title: str
-    version_id: uuid.UUID
+    version_id: uuid.UUID | None = None
+    page_id: uuid.UUID | None = None
     chunk_index: int
     snippet: str
 

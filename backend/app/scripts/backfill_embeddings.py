@@ -1,4 +1,5 @@
-"""Batched, resumable (re-)embedding of every document's current version.
+"""Batched, resumable (re-)embedding of every document's current version
+and every live wiki page.
 Run via: docker compose exec backend python -m app.scripts.backfill_embeddings
 
 Needed for two cases: (1) seeding embeddings for documents uploaded before
@@ -25,8 +26,9 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.models import Document, DocumentVersion
+from app.models import Document, DocumentVersion, WikiPage
 from app.services.embedding_ingestion import embed_and_store_chunks
+from app.services.wiki_indexing import embed_wiki_page
 from app.services.embeddings import get_embedding_provider
 
 logger = logging.getLogger("nexus.backfill_embeddings")
@@ -35,7 +37,8 @@ logger = logging.getLogger("nexus.backfill_embeddings")
 def run(db: Session | None = None, *, batch_size: int = 20, sleep_seconds: float = 0.0) -> int:
     """db is injectable for tests (pointed at the test's own transactional
     session); the real host-cron entry point below always opens its own.
-    Returns the number of versions processed (embedded or marked failed)."""
+    Returns the number of document versions plus wiki pages processed
+    (embedded or marked failed)."""
     owns_session = db is None
     db = db or SessionLocal()
     processed = 0
@@ -75,6 +78,40 @@ def run(db: Session | None = None, *, batch_size: int = 20, sleep_seconds: float
                 last_seen_id = version.id
 
             logger.info("Processed %d version(s) so far (%d failed)", processed, failed)
+            if sleep_seconds:
+                time.sleep(sleep_seconds)
+
+        # Wiki pages: same keyset-paginated, one-commit-per-item shape.
+        last_seen_id = None
+        while True:
+            query = (
+                db.query(WikiPage)
+                .filter(WikiPage.deleted_at.is_(None))
+                .filter(WikiPage.embedding_status != "skipped")
+                .filter(
+                    or_(
+                        WikiPage.embedding_status != "done",
+                        WikiPage.embedded_provider != target_provider,
+                        WikiPage.embedded_model != target_model,
+                    )
+                )
+            )
+            if last_seen_id is not None:
+                query = query.filter(WikiPage.id > last_seen_id)
+            batch = query.order_by(WikiPage.id).limit(batch_size).all()
+
+            if not batch:
+                break
+
+            for page in batch:
+                embed_wiki_page(page.id)
+                processed += 1
+                db.expire(page)
+                if db.get(WikiPage, page.id).embedding_status == "failed":
+                    failed += 1
+                last_seen_id = page.id
+
+            logger.info("Processed %d item(s) so far, wiki pages included (%d failed)", processed, failed)
             if sleep_seconds:
                 time.sleep(sleep_seconds)
     finally:

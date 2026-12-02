@@ -38,6 +38,7 @@ from app.routers import (
     teams,
     threads,
     users,
+    wiki,
     wopi,
 )
 
@@ -122,6 +123,7 @@ app.include_router(ai_query.router)
 app.include_router(threads.router)
 app.include_router(planner.router)
 app.include_router(plane_integration.router)
+app.include_router(wiki.router)
 
 
 @app.get("/health")
