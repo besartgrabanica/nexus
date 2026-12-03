@@ -29,8 +29,10 @@ export function WikiTree({
           <li key={node.id}>
             <div
               className={cn(
-                'group flex items-center gap-1 rounded-md pr-1 text-sm',
-                isActive ? 'bg-primary/10 text-primary font-medium' : 'text-foreground hover:bg-accent',
+                'group flex items-center gap-1 rounded-md pr-1 text-[0.84rem]',
+                isActive
+                  ? 'bg-primary-light text-heading font-semibold shadow-[inset_2px_0_0_var(--primary)]'
+                  : 'text-foreground hover:bg-accent',
               )}
               style={{ paddingLeft: `${depth * 14 + 4}px` }}
             >
@@ -44,7 +46,7 @@ export function WikiTree({
                   {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                 </button>
               ) : (
-                <FileText className="w-3.5 h-3.5 m-0.5 text-muted-foreground/60 shrink-0" />
+                <FileText className="w-3.5 h-3.5 m-0.5 text-muted-foreground shrink-0" />
               )}
               <Link to={`/wiki/${node.id}`} className="flex-1 min-w-0 truncate py-1.5" title={node.title}>
                 {node.title}

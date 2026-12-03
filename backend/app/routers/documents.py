@@ -2,10 +2,10 @@ import json
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile, status, Response
 from fastapi.responses import FileResponse
-from pydantic import ValidationError
-from sqlalchemy import func
+from pydantic import BaseModel, ValidationError
+from sqlalchemy import and_, false, func, or_, true
 from sqlalchemy.orm import Session
 
 from app.core.auth_deps import Principal, get_current_user, get_principal
@@ -17,13 +17,16 @@ from app.core.permissions import (
     document_scope,
     filter_documents_by_access,
     has_document_access,
+    check_can_download,
+    check_container_access,
 )
 from app.core.retention import assert_not_on_legal_hold, recycle_bin_retention_days
-from app.core.storage import save_version_file
+from app.core.storage import display_filename, sanitize_filename, save_version_file
 from app.database import get_db
-from app.models import Document, DocumentStatus, DocumentVersion, Folder, GrantRole, User
+from app.models import Document, DocumentLink, DocumentStatus, DocumentVersion, Folder, GrantRole, User
 from app.schemas.document import (
     DocumentCreateMeta,
+    DocumentLinkRef,
     DocumentOut,
     DocumentPatch,
     DocumentSearchResult,
@@ -32,6 +35,7 @@ from app.schemas.document import (
     DocumentVersionTextOut,
     LegalHoldIn,
 )
+from app.services import protected_preview
 from app.services.audit import record_event
 from app.services.embedding_ingestion import embed_and_store_chunks
 from app.services.subscriptions import notify_subscribers
@@ -55,9 +59,9 @@ def _get_document_or_404(db: Session, document_id: uuid.UUID) -> Document:
     return document
 
 
-def _validate_folder_scope(db: Session, folder_id: uuid.UUID | None, scope: Scope) -> None:
+def _validate_folder_scope(db: Session, folder_id: uuid.UUID | None, scope: Scope) -> Folder | None:
     if folder_id is None:
-        return
+        return None
     folder = db.get(Folder, folder_id)
     if not folder:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Folder not found")
@@ -67,6 +71,15 @@ def _validate_folder_scope(db: Session, folder_id: uuid.UUID | None, scope: Scop
         scope.division_id,
     ):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Folder must be in the same scope as the document")
+    return folder
+
+
+def _lives_in(document: Document, unit_filter: dict, folder_id, root_only: bool) -> bool:
+    if any(getattr(document, key) != value for key, value in unit_filter.items()):
+        return False
+    if root_only:
+        return document.folder_id is None
+    return folder_id is None or document.folder_id == folder_id
 
 
 def _parse_metadata(raw: str, model):
@@ -146,8 +159,9 @@ def create_document(
 ):
     meta = _parse_metadata(metadata, DocumentCreateMeta)
     scope = Scope(department_id=meta.department_id, project_id=meta.project_id, division_id=meta.division_id)
-    check_access(db, principal, GrantRole.uploader, scope)
-    _validate_folder_scope(db, meta.folder_id, scope)
+    # Author on the place it goes into: the folder if given, else the unit's top level.
+    folder = _validate_folder_scope(db, meta.folder_id, scope)
+    check_container_access(db, principal, GrantRole.author, scope, folder)
     created_by = _actor(principal, meta.acting_user)
 
     document = Document(
@@ -158,10 +172,12 @@ def create_document(
         project_id=meta.project_id,
         division_id=meta.division_id,
         folder_id=meta.folder_id,
-        # Deliberately no owner_id here — uploading does not auto-confer
-        # ownership (an Uploader-only grant must stay weaker than Editor for
-        # documents they create; see the owner-reassignment tests). Ownership
-        # is opt-in, set explicitly via PATCH by an admin/superadmin.
+        created_by_id=principal.user.id if principal.user else None,
+        # Deliberately no owner_id here — adding a document does not confer
+        # ownership (which is Manager-level control: sharing, status). What
+        # an Author gets on a document they added is the Editor's abilities
+        # — see resolve_document_role. Ownership is opt-in, set explicitly
+        # via PATCH by the document's Manager.
     )
     db.add(document)
     db.flush()
@@ -169,6 +185,7 @@ def create_document(
     version = DocumentVersion(id=uuid.uuid4(), document_id=document.id, version_number=1, created_by=created_by, changelog_note=meta.changelog_note, mime_type=file.content_type or "application/octet-stream", file_path="", checksum="", size_bytes=0)
     file_path, checksum, size_bytes = save_version_file(document.id, version.id, file)
     version.file_path = file_path
+    version.filename = sanitize_filename(file.filename)
     version.checksum = checksum
     version.size_bytes = size_bytes
 
@@ -198,10 +215,23 @@ def list_documents(
 ):
     query = db.query(Document).filter(Document.deleted_at.is_(None))
 
-    if root_only:
-        query = query.filter(Document.folder_id.is_(None))
-    elif folder_id is not None:
-        query = query.filter(Document.folder_id == folder_id)
+    # A place shows the documents that live there and the ones linked into it.
+    unit_filter = {"department_id": department_id, "project_id": project_id, "division_id": division_id}
+    unit_filter = {key: value for key, value in unit_filter.items() if value is not None}
+    links_here = db.query(DocumentLink)
+    for key, value in unit_filter.items():
+        links_here = links_here.filter(getattr(DocumentLink, key) == value)
+    lives_here = and_(*[getattr(Document, key) == value for key, value in unit_filter.items()]) if unit_filter else true()
+    if folder_id is not None and not root_only:
+        links_here = links_here.filter(DocumentLink.folder_id == folder_id)
+        lives_here = and_(lives_here, Document.folder_id == folder_id)
+    elif root_only:
+        links_here = links_here.filter(DocumentLink.folder_id.is_(None))
+        lives_here = and_(lives_here, Document.folder_id.is_(None))
+    narrowed = bool(unit_filter) or root_only or folder_id is not None
+    links_by_document = {link.document_id: link for link in links_here.all()} if narrowed else {}
+    if narrowed:
+        query = query.filter(or_(lives_here, Document.id.in_(links_by_document.keys()) if links_by_document else false()))
 
     if status_filter is not None:
         query = query.filter(Document.status == status_filter)
@@ -212,18 +242,20 @@ def list_documents(
         query = query.filter(Document.doc_type == doc_type)
     if tag:
         query = query.filter(Document.tags.any(tag))
-    if department_id:
-        query = query.filter(Document.department_id == department_id)
-    if project_id:
-        query = query.filter(Document.project_id == project_id)
-    if division_id:
-        query = query.filter(Document.division_id == division_id)
     if q:
         query = query.filter(Document.title.ilike(f"%{q}%"))
 
     query = filter_documents_by_access(query, principal, db)
 
-    return query.order_by(Document.updated_at.desc()).all()
+    out = []
+    for document in query.order_by(Document.updated_at.desc()).all():
+        item = DocumentOut.model_validate(document)
+        link = links_by_document.get(document.id)
+        # Shown here through a link (its home is elsewhere)?
+        if link is not None and not _lives_in(document, unit_filter, folder_id, root_only):
+            item.link = DocumentLinkRef(id=link.id, max_role=link.max_role, can_download=link.can_download)
+        out.append(item)
+    return out
 
 
 @router.get("/{document_id}", response_model=DocumentOut)
@@ -231,7 +263,7 @@ def get_document(
     document_id: uuid.UUID, request: Request, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)
 ):
     document = _get_document_or_404(db, document_id)
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_document_access(db, principal, GrantRole.reader, document)
     record_event(db, document=document, event_type="viewed", principal=principal, request=request)
     return document
 
@@ -273,6 +305,7 @@ def upload_new_version(
     )
     file_path, checksum, size_bytes = save_version_file(document.id, version.id, file)
     version.file_path = file_path
+    version.filename = sanitize_filename(file.filename)
     version.checksum = checksum
     version.size_bytes = size_bytes
 
@@ -299,7 +332,7 @@ def patch_document(
     if payload.status is not None and payload.status != document.status:
         # Tightened once the guided approval workflow exists (submit-for-approval /
         # decide) — editors use those endpoints instead of free-form status edits.
-        check_document_access(db, principal, GrantRole.admin, document)
+        check_document_access(db, principal, GrantRole.manager, document)
 
     status_changed = payload.status is not None and payload.status != document.status
     moved = payload.move_to_root or (payload.folder_id is not None and payload.folder_id != document.folder_id)
@@ -311,9 +344,15 @@ def patch_document(
     if payload.status is not None:
         document.status = payload.status
     if payload.move_to_root:
+        if document.folder_id is not None:
+            check_container_access(db, principal, GrantRole.author, document_scope(document), None)
         document.folder_id = None
     elif payload.folder_id is not None:
-        _validate_folder_scope(db, payload.folder_id, document_scope(document))
+        target = _validate_folder_scope(db, payload.folder_id, document_scope(document))
+        if payload.folder_id != document.folder_id:
+            # Moving puts the document under the target's access rules, so
+            # it needs the right to add things there.
+            check_container_access(db, principal, GrantRole.author, document_scope(document), target)
         document.folder_id = payload.folder_id
     if payload.clear_retention_policy:
         document.retention_policy_id = None
@@ -322,10 +361,10 @@ def patch_document(
 
     if payload.owner_id is not None and payload.owner_id != document.owner_id:
         is_current_owner = principal.user is not None and document.owner_id == principal.user.id
-        if not (principal.is_superadmin or is_current_owner or has_document_access(db, principal, GrantRole.admin, document)):
+        if not (is_current_owner or has_document_access(db, principal, GrantRole.manager, document)):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the current owner, a document admin, or a Superadmin can reassign ownership",
+                detail="Only the current owner or a Manager of the document can reassign ownership",
             )
         new_owner = db.get(User, payload.owner_id)
         if new_owner is None:
@@ -353,7 +392,7 @@ def delete_document(
     document_id: uuid.UUID, request: Request, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)
 ):
     document = _get_document_or_404(db, document_id)
-    assert_not_on_legal_hold(document)  # unconditional — checked before RBAC, applies even to superadmin/service
+    assert_not_on_legal_hold(document)  # unconditional — checked before RBAC, applies even to Managers and service keys
     check_document_access(db, principal, GrantRole.editor, document)
 
     document.deleted_at = datetime.now(timezone.utc)
@@ -395,8 +434,10 @@ def set_legal_hold(
     current_user=Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    if not current_user.is_superadmin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Legal hold is Superadmin-only")
+    # A compliance control, not a content edit: Auditors (who can see the
+    # document) and Administrators (who are told which one) may use it.
+    if not (current_user.is_administrator or current_user.is_auditor):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Legal hold is for Administrators and Auditors only")
     document = _get_document_or_404(db, document_id)
 
     document.legal_hold = True
@@ -416,8 +457,10 @@ def set_legal_hold(
 def clear_legal_hold(
     document_id: uuid.UUID, request: Request, current_user=Depends(get_current_user), db: Session = Depends(get_db)
 ):
-    if not current_user.is_superadmin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Legal hold is Superadmin-only")
+    # A compliance control, not a content edit: Auditors (who can see the
+    # document) and Administrators (who are told which one) may use it.
+    if not (current_user.is_administrator or current_user.is_auditor):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Legal hold is for Administrators and Auditors only")
     document = _get_document_or_404(db, document_id)
 
     document.legal_hold = False
@@ -433,7 +476,7 @@ def clear_legal_hold(
 @router.get("/{document_id}/versions", response_model=list[DocumentVersionOut])
 def list_versions(document_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     document = _get_document_or_404(db, document_id)
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_document_access(db, principal, GrantRole.reader, document)
     return (
         db.query(DocumentVersion)
         .filter_by(document_id=document.id)
@@ -455,7 +498,7 @@ def get_version_text(
     integrations that need document content without parsing the original
     file format themselves (e.g. ProcessStream seeding BPMN generation)."""
     document = _get_document_or_404(db, document_id)
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_document_access(db, principal, GrantRole.reader, document)
 
     version = db.query(DocumentVersion).filter_by(id=version_id, document_id=document.id).first()
     if not version:
@@ -475,22 +518,83 @@ def get_version_content(
 ):
     """Backs in-browser preview (text/xml/markdown/pdf/docx/xlsx/image) — same
     RBAC as download, but inline disposition so the browser renders it instead
-    of prompting a save-as."""
+    of prompting a save-as. It hands over the real file, so it needs the
+    download right too; people without it get the server-rendered,
+    watermarked pages of /protected-preview instead."""
     document = _get_document_or_404(db, document_id)
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_can_download(db, principal, document)  # the file itself leaves the server here
 
     version = db.query(DocumentVersion).filter_by(id=version_id, document_id=document.id).first()
     if not version:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Version not found")
 
     record_event(db, document=document, version=version, event_type="previewed", principal=principal, request=request)
-    filename = version.file_path.rsplit("/", 1)[-1]
+    filename = display_filename(version)
     return FileResponse(
         path=version.file_path,
         media_type=version.mime_type,
         filename=filename,
         content_disposition_type="inline",
     )
+
+
+class ProtectedPreviewOut(BaseModel):
+    supported: bool
+    page_count: int = 0
+    reason: str | None = None
+    watermark: str | None = None
+
+
+def _version_for_reading(db: Session, principal: Principal, document_id: uuid.UUID, version_id: uuid.UUID):
+    document = _get_document_or_404(db, document_id)
+    check_document_access(db, principal, GrantRole.reader, document)
+    version = db.query(DocumentVersion).filter_by(id=version_id, document_id=document.id).first()
+    if not version:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Version not found")
+    return document, version
+
+
+def _viewer_label(principal: Principal) -> str:
+    return principal.user.email if principal.user else f"service:{principal.api_key.name}"
+
+
+@router.get("/{document_id}/versions/{version_id}/protected-preview", response_model=ProtectedPreviewOut)
+def get_protected_preview(
+    document_id: uuid.UUID,
+    version_id: uuid.UUID,
+    request: Request,
+    principal: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
+    """Preview for readers without the download right: the server renders
+    the pages as watermarked images (see services/protected_preview), so
+    the file itself is never sent. Needs only read access."""
+    document, version = _version_for_reading(db, principal, document_id, version_id)
+    try:
+        pages = protected_preview.page_count(version)
+    except protected_preview.PreviewUnavailable as exc:
+        return ProtectedPreviewOut(supported=False, reason=str(exc))
+    record_event(db, document=document, version=version, event_type="previewed", principal=principal, request=request, metadata={"protected": True})
+    return ProtectedPreviewOut(supported=True, page_count=pages, watermark=_viewer_label(principal))
+
+
+@router.get("/{document_id}/versions/{version_id}/protected-preview/pages/{page_number}")
+def get_protected_preview_page(
+    document_id: uuid.UUID,
+    version_id: uuid.UUID,
+    page_number: int,
+    principal: Principal = Depends(get_principal),
+    db: Session = Depends(get_db),
+):
+    _, version = _version_for_reading(db, principal, document_id, version_id)
+    try:
+        png = protected_preview.render_page(version, page_number, _viewer_label(principal))
+    except IndexError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such page")
+    except protected_preview.PreviewUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc))
+    # Personalised (the watermark names the viewer): never cached by anything shared.
+    return Response(content=png, media_type="image/png", headers={"Cache-Control": "private, no-store"})
 
 
 @router.get("/{document_id}/versions/{version_id}/download")
@@ -502,12 +606,12 @@ def download_version(
     db: Session = Depends(get_db),
 ):
     document = _get_document_or_404(db, document_id)
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_can_download(db, principal, document)  # the file itself leaves the server here
 
     version = db.query(DocumentVersion).filter_by(id=version_id, document_id=document.id).first()
     if not version:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Version not found")
 
     record_event(db, document=document, version=version, event_type="downloaded", principal=principal, request=request)
-    filename = version.file_path.rsplit("/", 1)[-1]
+    filename = display_filename(version)
     return FileResponse(path=version.file_path, media_type=version.mime_type, filename=filename)

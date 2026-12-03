@@ -44,7 +44,7 @@ function statusBarClass(status: PlannerTask['status']): string {
     case 'in_progress':
       return 'bg-primary'
     case 'cancelled':
-      return 'bg-muted-foreground/50'
+      return 'bg-muted-foreground/60'
     default:
       return 'bg-muted-foreground'
   }
@@ -74,7 +74,7 @@ export function GanttView({ tasks, onTaskClick }: GanttViewProps) {
 
   if (rows.length === 0) {
     return (
-      <div className="p-8 text-center text-sm text-muted-foreground">
+      <div className="empty-state">
         No tasks with both a start and due date yet — the Gantt chart only shows fully-scheduled tasks.
       </div>
     )
@@ -83,14 +83,14 @@ export function GanttView({ tasks, onTaskClick }: GanttViewProps) {
   return (
     <div className="overflow-x-auto">
       <div style={{ width: days.length * DAY_WIDTH + 240 }}>
-        <div className="flex border-b border-border sticky top-0 bg-card z-10">
+        <div className="flex border-b-2 border-border sticky top-0 bg-muted z-10">
           <div className="w-60 shrink-0" />
           {days.map((day) => (
             <div
               key={day.toISOString()}
               className={cn(
                 'w-8 shrink-0 text-center text-[0.65rem] py-1 border-l border-border text-muted-foreground',
-                isToday(day) && 'bg-primary/10 font-bold text-primary',
+                isToday(day) && 'bg-primary text-white font-bold',
                 !isSameMonth(day, rangeStart) && 'border-l-2',
               )}
             >
@@ -102,20 +102,20 @@ export function GanttView({ tasks, onTaskClick }: GanttViewProps) {
           const offset = differenceInCalendarDays(parseISO(task.start_date!), rangeStart)
           const span = differenceInCalendarDays(parseISO(task.due_date!), parseISO(task.start_date!)) + 1
           return (
-            <div key={task.id} className="flex items-center border-b border-border last:border-0 h-9">
+            <div key={task.id} className="flex items-center border-b border-border last:border-0 h-9 hover:bg-muted">
               <div className="w-60 shrink-0 pr-2 truncate text-sm" style={{ paddingLeft: `${depth * 16 + 8}px` }}>
-                <button onClick={() => onTaskClick(task)} className="hover:underline truncate">
+                <button onClick={() => onTaskClick(task)} className="hover:underline truncate max-w-full font-medium text-heading">
                   {task.title}
                 </button>
               </div>
               <div className="relative flex-1" style={{ width: days.length * DAY_WIDTH, height: '1.5rem' }}>
                 <button
                   onClick={() => onTaskClick(task)}
-                  className={cn('absolute top-0 h-6 rounded-md opacity-90 hover:opacity-100 flex items-center px-2', statusBarClass(task.status))}
+                  className={cn('absolute top-0 h-6 rounded opacity-90 hover:opacity-100 flex items-center px-2', statusBarClass(task.status))}
                   style={{ left: offset * DAY_WIDTH, width: Math.max(span * DAY_WIDTH - 2, 8) }}
                   title={`${task.title} (${task.start_date} → ${task.due_date})`}
                 >
-                  <span className="text-[0.65rem] text-white truncate">{task.title}</span>
+                  <span className="text-[0.68rem] font-semibold text-white truncate">{task.title}</span>
                 </button>
               </div>
             </div>

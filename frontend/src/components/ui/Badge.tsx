@@ -1,31 +1,53 @@
 import { cn } from '@/lib/utils'
 
+/** LevelCheck's outlined pills (`role-badge`) and, with `dot`, its
+ * dot + label status (`status-dot`). */
 const variants = {
-  default: 'bg-primary/10 text-primary',
-  success: 'bg-success/15 text-success',
-  warning: 'bg-warning/15 text-warning',
-  destructive: 'bg-destructive/15 text-destructive',
-  muted: 'bg-muted text-muted-foreground',
+  default: 'role-badge--accent',
+  success: 'role-badge--success',
+  warning: 'role-badge--warning',
+  destructive: 'role-badge--danger',
+  muted: '',
+}
+
+const dots: Record<keyof typeof variants, string> = {
+  default: 'status-dot--accent',
+  success: 'status-dot--active',
+  warning: 'status-dot--pending',
+  destructive: 'status-dot--revoked',
+  muted: 'status-dot--neutral',
+}
+
+/** Raw API values such as `in_review` read better as "in review". */
+function humanize(children: React.ReactNode) {
+  return typeof children === 'string' ? children.replace(/_/g, ' ') : children
 }
 
 export function Badge({
   children,
   variant = 'default',
   className,
+  title,
+  dot = false,
 }: {
   children: React.ReactNode
   variant?: keyof typeof variants
   className?: string
+  title?: string
+  /** Show as a status (coloured dot + label) instead of an outlined pill. */
+  dot?: boolean
 }) {
+  if (dot) {
+    return (
+      <span title={title} className={cn('status-label', className)}>
+        <span className={cn('status-dot', dots[variant])} />
+        {humanize(children)}
+      </span>
+    )
+  }
   return (
-    <span
-      className={cn(
-        'inline-flex items-center px-2 py-0.5 rounded text-[0.68rem] font-bold uppercase tracking-wide',
-        variants[variant],
-        className,
-      )}
-    >
-      {children}
+    <span title={title} className={cn('role-badge', variants[variant], className)}>
+      {humanize(children)}
     </span>
   )
 }
@@ -38,10 +60,10 @@ export const STATUS_VARIANT: Record<string, keyof typeof variants> = {
 }
 
 export const ROLE_VARIANT: Record<string, keyof typeof variants> = {
-  viewer: 'muted',
-  uploader: 'default',
+  reader: 'muted',
+  author: 'default',
   editor: 'warning',
-  admin: 'destructive',
+  manager: 'destructive',
 }
 
 export const RACI_VARIANT: Record<string, keyof typeof variants> = {

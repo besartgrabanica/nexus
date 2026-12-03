@@ -20,7 +20,7 @@ def test_happy_path_returns_answer_and_citations(client, db):
     department = Department(name="HappyPathDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
     _seed_chunk(db, department_id=department.id, title="Handbook")
 

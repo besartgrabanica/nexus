@@ -18,7 +18,7 @@ def test_owner_can_create_share_others_cannot(client, db):
     department = Department(name="ShareCreateDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=owner.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=owner.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     doc_id = _create_document(client, auth_headers(owner), department.id).json()["id"]
 
@@ -42,7 +42,7 @@ def test_share_grants_the_target_access(client, db):
     department = Department(name="ShareGrantsDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=owner.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=owner.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     doc_id = _create_document(client, auth_headers(owner), department.id).json()["id"]
 
@@ -59,7 +59,7 @@ def test_share_to_unknown_user_404s(client, db):
     department = Department(name="Share404Dept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=owner.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=owner.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     doc_id = _create_document(client, auth_headers(owner), department.id).json()["id"]
 
@@ -77,7 +77,7 @@ def test_duplicate_share_conflicts(client, db):
     department = Department(name="ShareDupDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=owner.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=owner.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     doc_id = _create_document(client, auth_headers(owner), department.id).json()["id"]
 
@@ -94,7 +94,7 @@ def test_list_shares_requires_only_viewer_access(client, db):
     department = Department(name="ShareListDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=owner.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=owner.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     doc_id = _create_document(client, auth_headers(owner), department.id).json()["id"]
 
@@ -114,7 +114,7 @@ def test_only_admin_can_revoke_share(client, db):
     department = Department(name="ShareRevokeDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=owner.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=owner.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     doc_id = _create_document(client, auth_headers(owner), department.id).json()["id"]
 
@@ -137,7 +137,7 @@ def test_share_to_user_a_does_not_leak_to_user_b(client, db):
     department = Department(name="ShareLeakDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=owner.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=owner.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     doc_id = _create_document(client, auth_headers(owner), department.id).json()["id"]
 
@@ -154,7 +154,7 @@ def test_team_share_reaches_members_not_non_members(client, db):
     department = Department(name="ShareTeamDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=owner.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=owner.id, role=GrantRole.manager, department_id=department.id))
     team = Team(name="Share Test Team")
     db.add(team)
     db.flush()

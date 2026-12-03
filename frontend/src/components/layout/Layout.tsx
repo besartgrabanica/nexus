@@ -1,4 +1,5 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
   Home,
   FileText,
@@ -17,19 +18,34 @@ import {
   GanttChartSquare,
   Table2,
   Plug,
+  KeyRound,
+  ScrollText,
+  CircleUserRound,
+  Menu,
+  Share2,
+  Sun,
+  MoonStar,
 } from 'lucide-react'
+import type { PlatformRole } from '@/types'
 import { useAuthStore } from '@/store/auth'
 import { cn } from '@/lib/utils'
+import { PLATFORM_ROLE_LABEL } from '@/lib/roles'
+import { useTheme } from '@/lib/theme'
+import { TopbarContext, type TopbarSlots } from '@/components/layout/PageHeader'
+import { Wordmark } from '@/components/layout/AuthLayout'
 import logo from '@/assets/kikxxl-logo.png'
 
 interface NavItem {
   to: string
   label: string
   icon: typeof Home
-  superadminOnly?: boolean
+  /** Shown only to these tool-wide roles. */
+  platformRoles?: PlatformRole[]
   end?: boolean
 }
 
+/** The sidebar, as plain data: add a page by adding an item (or a group) here.
+ * `label: null` renders a group without a section label. */
 const navGroups: { label: string | null; items: NavItem[] }[] = [
   {
     label: null,
@@ -39,6 +55,7 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
     label: 'Workspace',
     items: [
       { to: '/documents', label: 'Documents', icon: FileText },
+      { to: '/shared', label: 'Shared with me', icon: Share2 },
       { to: '/wiki', label: 'Wiki', icon: BookOpen },
       { to: '/ai-query', label: 'Ask AI', icon: Sparkles },
       { to: '/threads', label: 'Threads', icon: MessageSquare },
@@ -74,77 +91,139 @@ const navGroups: { label: string | null; items: NavItem[] }[] = [
   },
   {
     label: 'Administration',
-    items: [{ to: '/users', label: 'Users', icon: Users, superadminOnly: true }],
+    items: [
+      { to: '/users', label: 'Users', icon: Users, platformRoles: ['administrator', 'auditor'] },
+      { to: '/access', label: 'Item access', icon: KeyRound, platformRoles: ['administrator'] },
+      { to: '/access-log', label: 'Access log', icon: ScrollText, platformRoles: ['administrator', 'auditor'] },
+    ],
   },
 ]
 
 export function Layout() {
   const user = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
+  const [theme, setTheme] = useTheme()
+  const location = useLocation()
+
+  // Mobile: the sidebar slides in from the topbar toggle and closes on navigation.
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+  useEffect(() => setSidebarOpen(false), [location.pathname])
+
+  // The link list scrolls on short screens: keep the current page's link in view.
+  const navRef = useRef<HTMLUListElement>(null)
+  const revealActiveLink = useCallback(() => {
+    navRef.current?.querySelector('.sidebar-link.active')?.scrollIntoView({ block: 'nearest' })
+  }, [])
+  useEffect(revealActiveLink, [location.pathname, revealActiveLink])
+
+  // Topbar slots that <PageHeader> portals a page's title and actions into.
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null)
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null)
+  const slots = useMemo<TopbarSlots>(() => ({ title: titleSlot, actions: actionsSlot }), [titleSlot, actionsSlot])
 
   return (
-    <div className="flex h-screen">
-      <aside className="w-56 shrink-0 border-r border-border bg-card flex flex-col">
-        <div className="border-b border-border">
-          <div className="px-8 pt-4">
-            <img src={logo} alt="KiKxxl Communication" className="w-full h-auto block" />
+    <TopbarContext.Provider value={slots}>
+      <nav className={cn('sidebar', sidebarOpen && 'open')} id="sidebar" aria-label="Main">
+        <div className="sidebar-brand">
+          <div className="brand-logo-band">
+            <img src={logo} alt="KiKxxl Communication" className="brand-logo-full" onLoad={revealActiveLink} />
           </div>
-          <div className="text-center py-3.5">
-            <p className="text-[1.7rem] font-black tracking-tight leading-none">
-              <span className="text-[#0f172a]">Ne</span>
-              <span className="text-[#1396D4]">x</span>
-              <span className="text-[#0f172a]">us</span>
-            </p>
-            <div className="h-[3px] w-9 bg-gradient-to-r from-primary to-[#38bdf8] mx-auto mt-2 rounded-full" />
-          </div>
+          <span className="brand-name">
+            <Wordmark darkClass="brand-name-dark" accentClass="brand-name-accent" />
+          </span>
         </div>
-        <nav className="flex-1 px-3 py-4 space-y-4 overflow-y-auto">
+
+        <ul className="sidebar-nav" ref={navRef}>
           {navGroups.map((group, gi) => {
-            const visibleItems = group.items.filter((item) => !item.superadminOnly || user?.is_superadmin)
+            const visibleItems = group.items.filter(
+              (item) => !item.platformRoles || (user != null && item.platformRoles.includes(user.platform_role)),
+            )
             if (visibleItems.length === 0) return null
             return (
-              <div key={gi}>
-                {group.label && (
-                  <p className="px-3 mb-1 text-xs font-semibold uppercase tracking-widest text-muted-foreground/60">
-                    {group.label}
-                  </p>
-                )}
-                <div className="space-y-0.5">
+              <li key={gi}>
+                {group.label && <div className="nav-section-label">{group.label}</div>}
+                <ul>
                   {visibleItems.map((item) => (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      end={item.end}
-                      className={({ isActive }) =>
-                        cn(
-                          'flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors',
-                          isActive ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                        )
-                      }
-                    >
-                      <item.icon className="w-4 h-4" />
-                      {item.label}
-                    </NavLink>
+                    <li key={item.to}>
+                      <NavLink
+                        to={item.to}
+                        end={item.end}
+                        className={({ isActive }) => cn('sidebar-link', isActive && 'active')}
+                      >
+                        <item.icon aria-hidden />
+                        <span>{item.label}</span>
+                      </NavLink>
+                    </li>
                   ))}
-                </div>
-              </div>
+                </ul>
+              </li>
             )
           })}
-        </nav>
-        <div className="px-3 py-4 border-t border-border">
-          <div className="px-3 mb-2 text-xs text-muted-foreground truncate">{user?.email}</div>
-          <button
-            onClick={logout}
-            className="flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground w-full"
-          >
-            <LogOut className="w-4 h-4" />
-            Log out
-          </button>
+        </ul>
+
+        <div className="sidebar-footer">
+          <div className="flex items-center gap-2">
+            <CircleUserRound className="w-[22px] h-[22px] shrink-0 sidebar-muted" strokeWidth={1.5} aria-hidden />
+            <div className="flex-1 min-w-0">
+              <div
+                className="text-[0.8rem] font-semibold truncate text-sidebar-active-foreground"
+                title={user?.email}
+              >
+                {user?.full_name || user?.email}
+              </div>
+              <div className="sidebar-muted truncate text-[0.7rem]" title={user?.email}>
+                {user ? PLATFORM_ROLE_LABEL[user.platform_role] : ''}
+              </div>
+            </div>
+            <button type="button" onClick={logout} className="logout-btn" title="Sign out" aria-label="Sign out">
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="appearance-switcher" role="group" aria-label="Appearance">
+            <button
+              type="button"
+              className={cn('appearance-btn', theme === 'light' && 'active')}
+              onClick={() => setTheme('light')}
+              title="Light"
+              aria-label="Light appearance"
+              aria-pressed={theme === 'light'}
+            >
+              <Sun className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              className={cn('appearance-btn', theme === 'dark' && 'active')}
+              onClick={() => setTheme('dark')}
+              title="Dark"
+              aria-label="Dark appearance"
+              aria-pressed={theme === 'dark'}
+            >
+              <MoonStar className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
-      </aside>
-      <main className="flex-1 overflow-y-auto">
-        <Outlet />
-      </main>
-    </div>
+      </nav>
+      <div className={cn('sidebar-backdrop', sidebarOpen && 'open')} onClick={() => setSidebarOpen(false)} />
+
+      <div className="main-wrapper">
+        <header className="topbar">
+          <button
+            type="button"
+            className="sidebar-toggle"
+            onClick={() => setSidebarOpen((open) => !open)}
+            aria-label="Menu"
+            aria-controls="sidebar"
+            aria-expanded={sidebarOpen}
+          >
+            <Menu className="w-[22px] h-[22px]" />
+          </button>
+          <div className="topbar-title" ref={setTitleSlot} />
+          <div className="topbar-actions" ref={setActionsSlot} />
+        </header>
+        <main className="main-content">
+          <Outlet />
+        </main>
+      </div>
+    </TopbarContext.Provider>
   )
 }

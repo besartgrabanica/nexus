@@ -19,7 +19,7 @@ def create_document_share(
     document_id: uuid.UUID, payload: DocumentShareCreate, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)
 ):
     document = _get_document_or_404(db, document_id)
-    check_document_access(db, principal, GrantRole.admin, document)
+    check_document_access(db, principal, GrantRole.manager, document)
     if principal.user is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Document shares require a human user")
 
@@ -29,7 +29,7 @@ def create_document_share(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
 
     share = DocumentShare(
-        document_id=document_id, user_id=payload.user_id, team_id=payload.team_id, role=payload.role,
+        document_id=document_id, user_id=payload.user_id, team_id=payload.team_id, role=payload.role, can_download=payload.can_download,
         created_by=principal.user.id,
     )
     db.add(share)
@@ -47,7 +47,7 @@ def list_document_shares(document_id: uuid.UUID, principal: Principal = Depends(
     document = _get_document_or_404(db, document_id)
     # Anyone who can see the document can see who else it's shared with —
     # managing (create/revoke) requires admin, but listing only viewer.
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_document_access(db, principal, GrantRole.reader, document)
     return (
         db.query(DocumentShare)
         .filter(DocumentShare.document_id == document_id)
@@ -61,7 +61,7 @@ def revoke_document_share(
     document_id: uuid.UUID, share_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)
 ):
     document = _get_document_or_404(db, document_id)
-    check_document_access(db, principal, GrantRole.admin, document)
+    check_document_access(db, principal, GrantRole.manager, document)
     share = db.get(DocumentShare, share_id)
     if share is None or share.document_id != document_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document share not found")

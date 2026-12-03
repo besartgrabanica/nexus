@@ -38,6 +38,16 @@ def _cleanup_storage():
     shutil.rmtree(_storage_dir, ignore_errors=True)
 
 
+@pytest.fixture(autouse=True)
+def _reset_rate_limits():
+    """Rate limits count per client address, and every test shares one —
+    without this, a limit reached by earlier tests fails an unrelated later one."""
+    from app.core.rate_limit import limiter
+
+    limiter.reset()
+    yield
+
+
 @pytest.fixture()
 def db():
     connection = engine.connect()
@@ -75,13 +85,13 @@ def operations_department(db):
     return db.query(Department).filter(Department.name == "Operations").first()
 
 
-def make_user(db, email="user@example.com", *, username=None, superadmin=False, active=True) -> User:
+def make_user(db, email="user@example.com", *, username=None, superadmin=False, auditor=False, active=True) -> User:
     user = User(
         email=email,
         username=username,
         full_name="Test User",
         hashed_password=hash_password("password123"),
-        is_superadmin=superadmin,
+        platform_role="administrator" if superadmin else ("auditor" if auditor else "member"),
         is_active=active,
     )
     db.add(user)

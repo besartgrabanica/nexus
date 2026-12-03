@@ -100,7 +100,7 @@ def test_admin_can_force_checkin_someone_elses_checkout(client, db):
     db.add(department)
     db.flush()
     db.add(Grant(user_id=owner.id, role=GrantRole.editor, department_id=department.id))
-    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=admin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     created = _create_document(client, auth_headers(owner), department.id)

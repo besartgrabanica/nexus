@@ -166,7 +166,7 @@ def decide_approval(
 @router.get("/{document_id}/approvals", response_model=list[ApprovalRequestOut])
 def list_approvals(document_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     document = _get_document_or_404(db, document_id)
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_document_access(db, principal, GrantRole.reader, document)
     return (
         db.query(ApprovalRequest)
         .filter(ApprovalRequest.document_id == document_id)

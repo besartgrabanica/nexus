@@ -1,0 +1,12 @@
+# Keep local secrets and local-only bulk out of the image. The container
+# gets its settings from the environment (compose's env_file), never from
+# a .env baked into a layer.
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+logs/
+storage/

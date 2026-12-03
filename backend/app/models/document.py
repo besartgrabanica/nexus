@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
 from sqlalchemy.orm import relationship
@@ -68,6 +69,12 @@ class Document(Base):
     # explicitly via PATCH by a document admin or Superadmin. The owner
     # always has full control over the document regardless of scope grants
     # or shares — see app.core.permissions.resolve_document_role.
+    # Who added the document. Not ownership (see owner_id): it is what lets
+    # an Author keep working on what they themselves added.
+    # Cuts off everything inherited from above: only grants placed on this
+    # item itself (or, for a folder/page, on something inside it) apply.
+    restricted = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     owner_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True, index=True)
 
     current_version_id = Column(
@@ -126,6 +133,9 @@ class DocumentVersion(Base):
     document_id = Column(UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
     version_number = Column(Integer, nullable=False)
     file_path = Column(String, nullable=False)
+    # The name it was uploaded with (file_path is where the bytes are, and
+    # for content-addressed files says nothing about the name).
+    filename = Column(String, nullable=True)
     mime_type = Column(String, nullable=False)
     checksum = Column(String(64), nullable=False)
     size_bytes = Column(BigInteger, nullable=False)

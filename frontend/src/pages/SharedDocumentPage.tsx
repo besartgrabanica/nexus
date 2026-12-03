@@ -8,8 +8,12 @@ import * as XLSX from 'xlsx'
 import api from '@/lib/api'
 import { MARKDOWN_CONTENT_CLASSES, fetchShareArrayBuffer, fetchShareBlob, fetchShareText, previewKindForMime } from '@/lib/preview'
 import '@/lib/pdfWorker'
+import { LockOpen } from 'lucide-react'
+import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
+import { Card, CardHeader } from '@/components/ui/Card'
+import { AuthLayout, Wordmark } from '@/components/layout/AuthLayout'
+import logo from '@/assets/kikxxl-logo.png'
 import { cn } from '@/lib/utils'
 
 interface ShareMeta {
@@ -54,33 +58,78 @@ export function SharedDocumentPage() {
     else setPasswordError(true)
   }
 
-  if (error) return <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">{error}</div>
-  if (!meta) return <div className="min-h-screen flex items-center justify-center text-sm text-muted-foreground">Loading…</div>
+  if (error) {
+    return (
+      <AuthLayout>
+        <div className="login-error" role="alert">
+          {error}
+        </div>
+      </AuthLayout>
+    )
+  }
+  if (!meta) {
+    return (
+      <AuthLayout>
+        <p className="login-intro">Loading…</p>
+      </AuthLayout>
+    )
+  }
 
   if (meta.requires_password && unlockedPassword === undefined) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <form onSubmit={handleUnlock} className="w-full max-w-sm space-y-3 p-6 rounded-xl border border-border bg-card">
-          <h1 className="font-semibold text-sm">{meta.title}</h1>
-          <p className="text-xs text-muted-foreground">This link is password protected.</p>
-          <Input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
-          {passwordError && <p className="text-xs text-destructive">Incorrect password.</p>}
-          <Button type="submit" className="w-full">
-            Unlock
-          </Button>
+      <AuthLayout>
+        <form onSubmit={handleUnlock}>
+          <h1 className="login-title break-words">{meta.title}</h1>
+          <p className="login-intro mb-4">This link is password protected.</p>
+          {passwordError && (
+            <div className="login-error mb-3" role="alert">
+              Incorrect password.
+            </div>
+          )}
+          <label className="field-label" htmlFor="share-password">
+            Password
+          </label>
+          <input
+            id="share-password"
+            type="password"
+            className="field-input"
+            placeholder="Enter the password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            autoFocus
+          />
+          <button type="submit" className="submit-button mt-4">
+            <LockOpen className="w-4 h-4" /> Unlock
+          </button>
         </form>
-      </div>
+      </AuthLayout>
     )
   }
 
   return (
-    <div className="min-h-screen p-4 md:p-8">
-      <div className="max-w-3xl mx-auto">
-        <h1 className="font-semibold text-lg mb-4">{meta.title}</h1>
-        <div className="rounded-xl border border-border bg-card overflow-hidden">
-          <SharedPreview token={token!} mimeType={meta.mime_type} password={unlockedPassword} />
+    <div className="min-h-screen bg-background">
+      <header className="public-header">
+        <div className="public-header-inner">
+          <div className="public-brand">
+            <img src={logo} alt="KiKxxl Communication" />
+            <span className="brand-name">
+              <Wordmark darkClass="brand-name-dark" accentClass="brand-name-accent" />
+            </span>
+          </div>
+          <span className="tag-chip">Shared document</span>
         </div>
-      </div>
+      </header>
+      <main className="max-w-5xl mx-auto p-4 md:p-6">
+        <Card>
+          <CardHeader>
+            <h1 className="font-semibold text-[0.95rem] min-w-0 break-words">{meta.title}</h1>
+            {meta.doc_type && <Badge className="shrink-0">{meta.doc_type}</Badge>}
+          </CardHeader>
+          <div className="overflow-hidden rounded-b-xl">
+            <SharedPreview token={token!} mimeType={meta.mime_type} password={unlockedPassword} />
+          </div>
+        </Card>
+      </main>
     </div>
   )
 }
@@ -129,28 +178,28 @@ function SharedPreview({ token, mimeType, password }: { token: string; mimeType:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, kind, password])
 
-  if (loadError) return <div className="p-6 text-sm text-destructive">Could not load this document.</div>
+  if (loadError) return <div className="empty-state text-destructive">Could not load this document.</div>
 
   if (kind === 'image') return imageUrl ? <img src={imageUrl} alt={mimeType} className="w-full h-auto" /> : <Loading />
   if (kind === 'markdown')
     return text !== null ? (
-      <div className={cn('p-6', MARKDOWN_CONTENT_CLASSES)}>
+      <div className={cn('p-4 md:p-6', MARKDOWN_CONTENT_CLASSES)}>
         <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
       </div>
     ) : (
       <Loading />
     )
-  if (kind === 'text' || kind === 'xml') return text !== null ? <pre className="p-6 text-xs overflow-auto whitespace-pre-wrap">{text}</pre> : <Loading />
-  if (kind === 'docx') return <div ref={docxRef} className="p-4 text-sm max-h-[75vh] overflow-auto" />
+  if (kind === 'text' || kind === 'xml') return text !== null ? <pre className="p-4 md:p-6 text-xs font-mono text-foreground overflow-auto whitespace-pre-wrap">{text}</pre> : <Loading />
+  if (kind === 'docx') return <div ref={docxRef} className="text-sm max-h-[75vh] overflow-auto bg-white text-black [color-scheme:light]" />
   if (kind === 'xlsx')
     return sheetRows ? (
       <div className="overflow-auto max-h-[75vh]">
-        <table className="text-xs border-collapse">
+        <table className="text-xs border-collapse m-4">
           <tbody>
             {sheetRows.map((row, ri) => (
               <tr key={ri}>
                 {row.map((cell, ci) => (
-                  <td key={ci} className="border border-border px-2 py-1 whitespace-nowrap">
+                  <td key={ci} className={cn('border border-border px-2 py-1 whitespace-nowrap', ri === 0 && 'bg-muted font-semibold text-heading')}>
                     {cell !== undefined ? String(cell) : ''}
                   </td>
                 ))}
@@ -164,28 +213,28 @@ function SharedPreview({ token, mimeType, password }: { token: string; mimeType:
     )
   if (kind === 'pdf')
     return pdfFile ? (
-      <div className="flex flex-col items-center p-4">
+      <div className="flex flex-col items-center p-4 bg-muted overflow-auto">
         <PdfDocument file={pdfFile} onLoadSuccess={({ numPages }) => setNumPages(numPages)}>
-          <Page pageNumber={page} width={640} />
+          <Page pageNumber={page} width={640} className="shadow-card" />
         </PdfDocument>
         {numPages > 1 && (
           <div className="flex items-center gap-3 mt-3 text-xs text-muted-foreground">
-            <button disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+            <Button size="sm" variant="outline" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
               Prev
-            </button>
+            </Button>
             Page {page} of {numPages}
-            <button disabled={page >= numPages} onClick={() => setPage((p) => p + 1)}>
+            <Button size="sm" variant="outline" disabled={page >= numPages} onClick={() => setPage((p) => p + 1)}>
               Next
-            </button>
+            </Button>
           </div>
         )}
       </div>
     ) : (
       <Loading />
     )
-  return <div className="p-6 text-sm text-muted-foreground">No preview available for this file type.</div>
+  return <div className="empty-state">No preview available for this file type.</div>
 }
 
 function Loading() {
-  return <div className="p-6 text-sm text-muted-foreground">Loading…</div>
+  return <div className="empty-state">Loading…</div>
 }

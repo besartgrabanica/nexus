@@ -1,3 +1,4 @@
+import { useTheme } from '@/lib/theme'
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import Editor from '@monaco-editor/react'
@@ -5,6 +6,7 @@ import api from '@/lib/api'
 import { Dialog } from '@/components/ui/Dialog'
 import { Button } from '@/components/ui/Button'
 import { fetchVersionText } from '@/lib/preview'
+import { isDownloadNotAllowed } from '@/lib/access'
 import { toast } from '@/store/toast'
 
 const EXTENSION_BY_LANGUAGE: Record<string, string> = { xml: 'xml', markdown: 'md', plaintext: 'txt' }
@@ -27,11 +29,24 @@ export function TextEditorDialog({
 }) {
   const queryClient = useQueryClient()
   const [text, setText] = useState<string | null>(null)
+  const [theme] = useTheme()
 
   useEffect(() => {
     if (!open) return
     setText(null)
-    fetchVersionText(documentId, versionId).then(setText)
+    fetchVersionText(documentId, versionId)
+      .then(setText)
+      .catch(async (error) => {
+        // The editor works on the original file, which needs the download right.
+        toast(
+          (await isDownloadNotAllowed(error))
+            ? 'Editing here needs the right to download this file, which you don’t have.'
+            : 'Could not open the file for editing.',
+          'destructive',
+        )
+        onClose()
+      })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, documentId, versionId])
 
   const mutation = useMutation({
@@ -67,16 +82,19 @@ export function TextEditorDialog({
   return (
     <Dialog open={open} onClose={onClose} title="Edit document" className="max-w-3xl">
       {text === null ? (
-        <div className="p-6 text-sm text-muted-foreground">Loading…</div>
+        <div className="empty-state">Loading…</div>
       ) : (
         <div className="space-y-3">
+          <div className="rounded-md border border-border overflow-hidden">
           <Editor
             height="420px"
+            theme={theme === 'dark' ? 'vs-dark' : 'light'}
             language={language}
             value={text}
             onChange={(v) => setText(v ?? '')}
             options={{ minimap: { enabled: false }, fontSize: 13, scrollBeyondLastLine: false }}
           />
+          </div>
           <Button className="w-full" onClick={() => mutation.mutate()} loading={mutation.isPending}>
             Save as new version
           </Button>

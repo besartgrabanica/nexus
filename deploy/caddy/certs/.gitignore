@@ -1,0 +1,3 @@
+# Bring-your-own TLS certificates live here on the server — never commit them.
+*
+!.gitignore

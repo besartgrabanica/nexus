@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, Trash2 } from 'lucide-react'
+import { ExternalLink, Plug, Trash2 } from 'lucide-react'
 import api from '@/lib/api'
 import { usePlaneConnection, usePlaneModules, usePlaneProjects } from '@/hooks/usePlane'
+import { PageHeader } from '@/components/layout/PageHeader'
+import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input, Select } from '@/components/ui/Input'
@@ -18,8 +20,10 @@ function ModeToggle({ mode, onChange }: { mode: 'existing' | 'create'; onChange:
         type="button"
         onClick={() => onChange('existing')}
         className={cn(
-          'text-xs px-2 py-1 rounded-md font-medium',
-          mode === 'existing' ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-accent',
+          'text-xs px-2.5 py-1 rounded font-medium border transition-colors',
+          mode === 'existing'
+            ? 'bg-primary border-primary text-white'
+            : 'border-border text-muted-foreground hover:bg-accent hover:text-heading',
         )}
       >
         Use existing
@@ -28,8 +32,10 @@ function ModeToggle({ mode, onChange }: { mode: 'existing' | 'create'; onChange:
         type="button"
         onClick={() => onChange('create')}
         className={cn(
-          'text-xs px-2 py-1 rounded-md font-medium',
-          mode === 'create' ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-accent',
+          'text-xs px-2.5 py-1 rounded font-medium border transition-colors',
+          mode === 'create'
+            ? 'bg-primary border-primary text-white'
+            : 'border-border text-muted-foreground hover:bg-accent hover:text-heading',
         )}
       >
         Create new
@@ -155,13 +161,18 @@ export function PlaneConnectionPage() {
   })
 
   if (isLoading) {
-    return <div className="p-6 max-w-3xl text-sm text-muted-foreground">Loading…</div>
+    return (
+      <div className="text-muted-foreground">
+        <PageHeader title="Connect Plane" />
+        Loading…
+      </div>
+    )
   }
 
   return (
-    <div className="p-6 max-w-3xl">
-      <h1 className="text-xl font-bold mb-1">Connect Plane</h1>
-      <p className="text-sm text-muted-foreground mb-6">
+    <div className="max-w-3xl">
+      <PageHeader title="Connect Plane" />
+      <p className="page-lead">
         A private connection to your own Plane account — only you can see or use it. Pushing a Planner task creates or
         updates an issue in the project (and module, if set) you connect below.
       </p>
@@ -169,7 +180,9 @@ export function PlaneConnectionPage() {
       {!connection ? (
         <Card>
           <CardHeader>
-            <CardTitle>Connect your Plane account</CardTitle>
+            <CardTitle>
+              <Plug className="w-4 h-4 text-muted-foreground" /> Connect your Plane account
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <form
@@ -180,15 +193,15 @@ export function PlaneConnectionPage() {
               className="space-y-3"
             >
               <div>
-                <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Plane URL</div>
+                <div className="form-label">Plane URL</div>
                 <Input placeholder="https://plane.example.com" value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} required />
               </div>
               <div>
-                <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Workspace slug</div>
+                <div className="form-label">Workspace slug</div>
                 <Input placeholder="your-workspace" value={workspaceSlug} onChange={(e) => setWorkspaceSlug(e.target.value)} required />
               </div>
               <div>
-                <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">API token</div>
+                <div className="form-label">API token</div>
                 <Input
                   type="password"
                   placeholder="plane_api_…"
@@ -200,8 +213,8 @@ export function PlaneConnectionPage() {
                   From Plane: Profile Settings → API Tokens. Stored encrypted, never shown again after this.
                 </p>
               </div>
-              <Button type="submit" loading={connectMutation.isPending} className="w-full">
-                Connect
+              <Button type="submit" loading={connectMutation.isPending}>
+                <Plug className="w-4 h-4" /> Connect
               </Button>
             </form>
           </CardContent>
@@ -210,18 +223,20 @@ export function PlaneConnectionPage() {
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Connection</CardTitle>
-              <Button variant="ghost" size="sm" onClick={() => disconnectMutation.mutate()} loading={disconnectMutation.isPending}>
+              <CardTitle>
+                Connection <Badge dot variant="success" className="ml-1">Connected</Badge>
+              </CardTitle>
+              <Button variant="secondary" size="sm" onClick={() => disconnectMutation.mutate()} loading={disconnectMutation.isPending}>
                 <Trash2 className="w-3.5 h-3.5" /> Disconnect
               </Button>
             </CardHeader>
-            <CardContent className="text-sm space-y-1">
-              <div>
-                <span className="text-muted-foreground">Instance:</span> {connection.base_url}
-              </div>
-              <div>
-                <span className="text-muted-foreground">Workspace:</span> {connection.workspace_slug}
-              </div>
+            <CardContent>
+              <dl className="grid grid-cols-[8rem_minmax(0,1fr)] gap-x-3 gap-y-2">
+                <dt className="font-semibold text-muted-foreground">Instance</dt>
+                <dd className="break-all">{connection.base_url}</dd>
+                <dt className="font-semibold text-muted-foreground">Workspace</dt>
+                <dd className="break-all">{connection.workspace_slug}</dd>
+              </dl>
             </CardContent>
           </Card>
 
@@ -277,7 +292,7 @@ export function PlaneConnectionPage() {
                       <input type="checkbox" checked={enableModules} onChange={(e) => setEnableModules(e.target.checked)} />
                       Enable Modules for this project
                     </label>
-                    <Button type="submit" loading={createProjectMutation.isPending} className="w-full">
+                    <Button type="submit" loading={createProjectMutation.isPending}>
                       Create project in Plane
                     </Button>
                   </form>
@@ -288,19 +303,19 @@ export function PlaneConnectionPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Project</CardTitle>
-                <Button variant="ghost" size="sm" onClick={() => clearProjectMutation.mutate()} loading={clearProjectMutation.isPending}>
+                <Button variant="secondary" size="sm" onClick={() => clearProjectMutation.mutate()} loading={clearProjectMutation.isPending}>
                   Change
                 </Button>
               </CardHeader>
-              <CardContent className="text-sm">{connection.plane_project_name}</CardContent>
+              <CardContent className="font-semibold text-heading">{connection.plane_project_name}</CardContent>
             </Card>
           )}
 
           {hasProject && !connection.plane_module_id && moduleStepSkipped && (
             <Card>
-              <CardContent className="text-sm flex items-center justify-between py-3">
+              <CardContent className="flex items-center justify-between gap-3 py-3">
                 <span className="text-muted-foreground">No module set — pushed tasks land directly in the project.</span>
-                <Button variant="ghost" size="sm" onClick={() => setModuleStepSkipped(false)}>
+                <Button variant="secondary" size="sm" onClick={() => setModuleStepSkipped(false)}>
                   Add a module
                 </Button>
               </CardContent>
@@ -352,7 +367,7 @@ export function PlaneConnectionPage() {
                     </Button>
                   </form>
                 )}
-                <div className="flex items-center justify-between mt-2">
+                <div className="flex items-center justify-between gap-3 mt-3">
                   <p className="text-xs text-muted-foreground">
                     A module just groups pushed tasks further — not every Plane project has it enabled.
                   </p>
@@ -368,17 +383,17 @@ export function PlaneConnectionPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Module</CardTitle>
-                <Button variant="ghost" size="sm" onClick={() => clearModuleMutation.mutate()} loading={clearModuleMutation.isPending}>
+                <Button variant="secondary" size="sm" onClick={() => clearModuleMutation.mutate()} loading={clearModuleMutation.isPending}>
                   Remove
                 </Button>
               </CardHeader>
-              <CardContent className="text-sm flex items-center gap-1.5">
+              <CardContent className="font-semibold text-heading flex items-center gap-1.5">
                 {connection.plane_module_name}
                 <a
                   href={`${connection.base_url}/${connection.workspace_slug}/projects/${connection.plane_project_id}/modules/${connection.plane_module_id}/`}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-muted-foreground hover:text-foreground"
+                  className="text-muted-foreground hover:text-heading"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>

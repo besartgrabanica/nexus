@@ -14,9 +14,9 @@ router = APIRouter(prefix="/api/projects", tags=["projects"])
 OPERATIONS_DEPARTMENT_NAME = "Operations"
 
 
-def _require_superadmin(current_user: User):
-    if not current_user.is_superadmin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Superadmin only")
+def _require_administrator(current_user: User):
+    if not current_user.is_administrator:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrators only")
 
 
 def _to_out(project: Project, db: Session) -> ProjectOut:
@@ -41,7 +41,7 @@ def list_projects(db: Session = Depends(get_db)):
 
 @router.post("", response_model=ProjectOut)
 def create_project(payload: ProjectCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
 
     project = Project(name=payload.name, description=payload.description)
     db.add(project)
@@ -76,7 +76,7 @@ def get_project(project_id: uuid.UUID, db: Session = Depends(get_db)):
 def update_project(
     project_id: uuid.UUID, payload: ProjectUpdate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     project = db.get(Project, project_id)
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
@@ -91,7 +91,7 @@ def update_project(
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(project_id: uuid.UUID, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     project = db.get(Project, project_id)
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
@@ -112,7 +112,7 @@ def link_department(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     project = db.get(Project, project_id)
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
@@ -133,7 +133,7 @@ def unlink_department(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     project = db.get(Project, project_id)
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")

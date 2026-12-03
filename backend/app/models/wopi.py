@@ -25,5 +25,8 @@ class WopiAccessToken(Base):
     document_id = Column(UUID(as_uuid=True), ForeignKey("documents.id", ondelete="CASCADE"), nullable=False, index=True)
     user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     can_write = Column(Boolean, nullable=False, default=True)
+    # False for someone without the download right: the editor then hides
+    # export/print/copy and watermarks the document with their name.
+    can_export = Column(Boolean, nullable=False, default=True)
     issued_at = Column(DateTime(timezone=True), default=_now)
     expires_at = Column(DateTime(timezone=True), nullable=False)

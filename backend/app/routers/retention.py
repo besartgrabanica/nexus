@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.auth_deps import Principal, get_principal
-from app.core.permissions import Scope, check_access
+from app.core.permissions import Scope, check_unit_admin
 from app.database import get_db
 from app.models import GrantRole, RetentionPolicy
 from app.schemas.retention import RetentionPolicyCreate, RetentionPolicyOut, RetentionPolicyUpdate
@@ -14,10 +14,10 @@ router = APIRouter(prefix="/api/retention-policies", tags=["retention"])
 
 def _check_policy_admin(db: Session, principal: Principal, department_id, project_id) -> None:
     if department_id is None and project_id is None:
-        if not principal.is_superadmin and not principal.is_service:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Global retention policies are Superadmin-only")
+        if not principal.is_administrator and not principal.is_service:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Global retention policies are Administrator-only")
         return
-    check_access(db, principal, GrantRole.admin, Scope(department_id=department_id, project_id=project_id))
+    check_unit_admin(db, principal, Scope(department_id=department_id, project_id=project_id))
 
 
 @router.post("", response_model=RetentionPolicyOut)

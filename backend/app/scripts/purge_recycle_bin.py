@@ -11,9 +11,9 @@ from datetime import datetime, timezone
 
 from sqlalchemy.orm import Session
 
-from app.core.storage import document_dir
+from app.core.storage import document_dir, is_blob, remove_unreferenced_files
 from app.database import SessionLocal
-from app.models import Document
+from app.models import Document, DocumentVersion
 
 logger = logging.getLogger("nexus.purge_recycle_bin")
 
@@ -32,8 +32,13 @@ def run(db: Session | None = None) -> int:
             .all()
         )
         for document in candidates:
-            shutil.rmtree(document_dir(document.id), ignore_errors=True)
+            file_paths = [row[0] for row in db.query(DocumentVersion.file_path).filter(DocumentVersion.document_id == document.id).all()]
+            shutil.rmtree(document_dir(document.id), ignore_errors=True)  # files from before storage-by-content
             db.delete(document)  # cascades to versions/audit_events/checkouts/etc. — the document is gone for good
+            db.flush()
+            # Files stored by content may also belong to other documents'
+            # versions; each goes only when its last user is gone.
+            remove_unreferenced_files(db, [p for p in file_paths if is_blob(p)])
             purged += 1
             logger.info("Purged document %s (deleted_by=%s)", document.id, document.deleted_by)
         db.commit()

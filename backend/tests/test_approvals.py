@@ -175,7 +175,7 @@ def test_patch_status_now_requires_admin_not_just_editor(client, db):
     assert editor_resp.status_code == 403
 
     admin = make_user(db, email="patchstatusadmin@example.com")
-    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=admin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     admin_resp = client.patch(f"/api/documents/{doc_id}", json={"status": "approved"}, headers=auth_headers(admin))
     assert admin_resp.status_code == 200

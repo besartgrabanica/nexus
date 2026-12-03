@@ -1,5 +1,6 @@
+import { PageHeader } from '@/components/layout/PageHeader'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Plus, Search } from 'lucide-react'
 import { useDocuments, useDocumentSearch } from '@/hooks/useDocuments'
 import { Button } from '@/components/ui/Button'
@@ -11,6 +12,12 @@ import { ScopedDocumentExplorer } from '@/components/documents/ScopedDocumentExp
 import { FileTypeIcon } from '@/components/documents/FileTypeIcon'
 import { previewKindForMime, PREVIEW_KIND_LABEL } from '@/lib/preview'
 import { useDepartments, useProjects } from '@/hooks/useOrg'
+import { useFolder } from '@/hooks/useFolders'
+import { RestrictedBadge } from '@/components/access/AccessPanel'
+import { Alert } from '@/components/ui/Alert'
+import { apiStatus, scopeOfItem } from '@/lib/access'
+import { isAdministrator } from '@/lib/roles'
+import { useAuthStore } from '@/store/auth'
 import { formatDate } from '@/lib/utils'
 import type { DocumentSearchResult, ScopeRef } from '@/types'
 
@@ -21,6 +28,27 @@ export function DocumentsPage() {
 
   const [scope, setScope] = useState<ScopeRef | null>(null)
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null)
+
+  // `/documents?folder=<id>` opens the browser at that folder, in whichever
+  // unit it belongs to — the way in from "Shared with me" and from links.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const linkedFolderId = searchParams.get('folder')
+  const { data: linkedFolder, error: linkedFolderError } = useFolder(linkedFolderId)
+  const currentUser = useAuthStore((s) => s.user)
+  useEffect(() => {
+    if (!linkedFolder) return
+    const folderScope = scopeOfItem(linkedFolder)
+    if (!folderScope) return
+    setScope(folderScope)
+    setCurrentFolderId(linkedFolder.id)
+  }, [linkedFolder])
+
+  function dropFolderParam() {
+    if (!linkedFolderId) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('folder')
+    setSearchParams(next, { replace: true })
+  }
 
   // Debounced so full-text search (a separate endpoint that searches document
   // *content*, not just titles) doesn't fire on every keystroke.
@@ -45,22 +73,29 @@ export function DocumentsPage() {
   const isLoading = isSearchMode ? isSearchLoading : isBrowseLoading
 
   function handleScopeChange(newScope: ScopeRef | null) {
+    dropFolderParam()
     setScope(newScope)
     setCurrentFolderId(null)
   }
 
   return (
-    <div className="p-6 max-w-7xl">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold">Documents</h1>
-        <Button onClick={() => setUploadOpen(true)}>
-          <Plus className="w-4 h-4" /> Upload
-        </Button>
-      </div>
+    <div>
+      <PageHeader
+        title="Documents"
+        actions={
+          <Button onClick={() => setUploadOpen(true)}>
+            <Plus className="w-4 h-4" /> Upload
+          </Button>
+        }
+      />
 
-      <div className="mb-4 max-w-xs">
-        <div className="text-xs font-medium text-muted-foreground mb-1.5">Browse by</div>
+      <div className="filter-bar">
+        <label htmlFor="documents-browse-by" className="text-xs font-semibold text-muted-foreground">
+          Browse by
+        </label>
         <Select
+          id="documents-browse-by"
+          className="w-auto min-w-[16rem] max-w-full"
           value={scope ? `${scope.type}:${scope.id}` : ''}
           onChange={(e) => {
             if (!e.target.value) return handleScopeChange(null)
@@ -69,6 +104,9 @@ export function DocumentsPage() {
           }}
         >
           <option value="">All documents (no folders)</option>
+          {scope && ![...departments, ...projects].some((u) => u.id === scope.id) && (
+            <option value={`${scope.type}:${scope.id}`}>{scope.type === 'division' ? 'A division' : 'Another unit'}</option>
+          )}
           <optgroup label="Departments">
             {departments.map((d) => (
               <option key={d.id} value={`department:${d.id}`}>
@@ -86,12 +124,34 @@ export function DocumentsPage() {
         </Select>
       </div>
 
+      {linkedFolderId && linkedFolderError && (
+        <Alert variant="warning" className="mb-4">
+          {apiStatus(linkedFolderError) === 403
+            ? isAdministrator(currentUser)
+              ? 'Administrators can’t open folders, but you can decide who has access to this one. '
+              : 'You don’t have access to that folder. '
+            : 'That folder doesn’t exist any more. '}
+          {apiStatus(linkedFolderError) === 403 && isAdministrator(currentUser) && (
+            <Link to={`/access/folder/${linkedFolderId}`} className="text-primary underline">
+              Manage access to the folder
+            </Link>
+          )}
+        </Alert>
+      )}
+
       {scope ? (
-        <ScopedDocumentExplorer scope={scope} currentFolderId={currentFolderId} onFolderChange={setCurrentFolderId} />
+        <ScopedDocumentExplorer
+          scope={scope}
+          currentFolderId={currentFolderId}
+          onFolderChange={(folderId) => {
+            dropFolderParam()
+            setCurrentFolderId(folderId)
+          }}
+        />
       ) : (
         <div>
-          <div className="flex gap-2 mb-4">
-            <div className="relative flex-1">
+          <div className="filter-bar">
+            <div className="relative flex-1 min-w-[14rem]">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <Input
                 placeholder="Search titles and document content…"
@@ -105,51 +165,66 @@ export function DocumentsPage() {
 
           <Card>
             {isLoading ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">Loading…</div>
+              <div className="empty-state">Loading…</div>
             ) : documents.length === 0 ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">No documents found.</div>
+              <div className="empty-state">No documents found.</div>
             ) : (
-              <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted-foreground border-b border-border">
+              <div className="table-responsive">
+              <table className="data-table">
+                <thead>
                   <tr>
-                    <th className="px-5 py-3 font-medium w-10"></th>
-                    <th className="px-5 py-3 font-medium">Title</th>
-                    <th className="px-5 py-3 font-medium">Format</th>
-                    <th className="px-5 py-3 font-medium">Type</th>
-                    <th className="px-5 py-3 font-medium">Status</th>
-                    <th className="px-5 py-3 font-medium">Tags</th>
-                    <th className="px-5 py-3 font-medium">Updated</th>
+                    <th className="w-10">
+                      <span className="sr-only">File type</span>
+                    </th>
+                    <th>Title</th>
+                    <th>Format</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>Tags</th>
+                    <th>Updated</th>
                   </tr>
                 </thead>
                 <tbody>
                   {documents.map((doc) => (
-                    <tr key={doc.id} className="border-b border-border last:border-0 hover:bg-accent/50">
-                      <td className="px-5 py-3">
+                    <tr key={doc.id}>
+                      <td>
                         <FileTypeIcon mimeType={doc.current_version_mime_type} />
                       </td>
-                      <td className="px-5 py-3">
-                        <Link to={`/documents/${doc.id}`} className="font-medium hover:text-primary">
+                      <td>
+                        <Link to={`/documents/${doc.id}`} className="font-semibold text-heading hover:text-primary hover:underline">
                           {doc.title}
                         </Link>
+                        {doc.restricted && <RestrictedBadge kind="document" className="ml-1.5" />}
                         {isSearchMode && (doc as DocumentSearchResult).snippet && (
                           <div className="text-xs text-muted-foreground mt-0.5 line-clamp-1">
                             {(doc as DocumentSearchResult).snippet}
                           </div>
                         )}
                       </td>
-                      <td className="px-5 py-3 text-muted-foreground">
+                      <td className="text-muted-foreground whitespace-nowrap">
                         {PREVIEW_KIND_LABEL[previewKindForMime(doc.current_version_mime_type ?? '')]}
                       </td>
-                      <td className="px-5 py-3 text-muted-foreground">{doc.doc_type}</td>
-                      <td className="px-5 py-3">
-                        <Badge variant={STATUS_VARIANT[doc.status]}>{doc.status}</Badge>
+                      <td className="text-muted-foreground">{doc.doc_type}</td>
+                      <td>
+                        <Badge dot variant={STATUS_VARIANT[doc.status]}>
+                          {doc.status}
+                        </Badge>
                       </td>
-                      <td className="px-5 py-3 text-muted-foreground">{doc.tags.join(', ')}</td>
-                      <td className="px-5 py-3 text-muted-foreground">{formatDate(doc.updated_at)}</td>
+                      <td>
+                        <div className="flex flex-wrap gap-1">
+                          {doc.tags.map((tag) => (
+                            <span key={tag} className="tag-chip">
+                              {tag}
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                      <td className="text-muted-foreground whitespace-nowrap">{formatDate(doc.updated_at)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </Card>
         </div>

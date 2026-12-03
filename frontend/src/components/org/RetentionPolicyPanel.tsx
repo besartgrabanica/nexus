@@ -57,7 +57,7 @@ export function RetentionPolicyPanel({ scopeType, scopeId }: { scopeType: 'depar
       <div className="space-y-1.5">
         {policies.length === 0 && <p className="text-sm text-muted-foreground">No retention policy defined.</p>}
         {policies.map((policy) => (
-          <div key={policy.id} className="flex items-center justify-between px-3 py-2 rounded-md border border-border text-sm">
+          <div key={policy.id} className="flex items-center justify-between gap-3 px-3 py-2 rounded-md border border-border text-sm">
             <span>
               {policy.name}{' '}
               <span className="text-muted-foreground">
@@ -65,7 +65,7 @@ export function RetentionPolicyPanel({ scopeType, scopeId }: { scopeType: 'depar
                 {policy.delete_after_days != null && ` · recycle after ${policy.delete_after_days}d`}
               </span>
             </span>
-            <button onClick={() => deleteMutation.mutate(policy.id)} className="text-muted-foreground hover:text-destructive">
+            <button onClick={() => deleteMutation.mutate(policy.id)} className="shrink-0 p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10">
               <Trash2 className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -92,7 +92,7 @@ export function RetentionPolicyPanel({ scopeType, scopeId }: { scopeType: 'depar
           value={deleteAfter}
           onChange={(e) => setDeleteAfter(e.target.value)}
         />
-        <Button type="submit" size="sm" className="col-span-3" loading={createMutation.isPending} disabled={!name.trim()}>
+        <Button type="submit" className="col-span-3 justify-self-start" loading={createMutation.isPending} disabled={!name.trim()}>
           <Plus className="w-3.5 h-3.5" /> Add policy
         </Button>
       </form>

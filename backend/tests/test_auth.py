@@ -164,7 +164,7 @@ def test_invite_superadmin_requires_superadmin(client, db):
     department = Department(name="Ops2")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=regular_admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=regular_admin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     resp = client.post(
@@ -220,7 +220,7 @@ def test_only_superadmin_can_deactivate_user(client, db):
     department = Department(name="Support")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=scoped_admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=scoped_admin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     resp = client.patch(f"/api/users/{target.id}", json={"is_active": False}, headers=auth_headers(scoped_admin))

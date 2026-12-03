@@ -13,13 +13,14 @@ def _create_document(client, headers, department_id, title="Doc"):
     return client.post("/api/documents", data={"metadata": json.dumps(metadata)}, files=files, headers=headers)
 
 
-def test_legal_hold_blocks_delete_even_for_superadmin(client, db):
+def test_legal_hold_blocks_delete_even_for_manager(client, db):
     """The single most important test in this feature set: legal_hold is the
-    one place the system's normal 'superadmin always bypasses checks' rule
-    does not apply."""
+    one control no role overrides — not even the unit's own Manager."""
     superadmin = make_user(db, email="legalholdsuperadmin@example.com", superadmin=True)
     department = Department(name="RetentionDept1")
     db.add(department)
+    db.flush()
+    db.add(Grant(user_id=superadmin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     headers = auth_headers(superadmin)
 
@@ -42,7 +43,7 @@ def test_legal_hold_is_superadmin_only(client, db):
     department = Department(name="RetentionDept2")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=editor.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=editor.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     created = _create_document(client, auth_headers(editor), department.id)
@@ -56,6 +57,8 @@ def test_clear_legal_hold_allows_delete_again(client, db):
     superadmin = make_user(db, email="legalholdclear@example.com", superadmin=True)
     department = Department(name="RetentionDept3")
     db.add(department)
+    db.flush()
+    db.add(Grant(user_id=superadmin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     headers = auth_headers(superadmin)
 
@@ -77,7 +80,7 @@ def test_retention_policy_scoped_crud_requires_admin(client, db):
     department = Department(name="RetentionDept4")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=admin.id, role=GrantRole.manager, department_id=department.id))
     db.add(Grant(user_id=editor.id, role=GrantRole.editor, department_id=department.id))
     db.commit()
 
@@ -102,7 +105,7 @@ def test_global_retention_policy_is_superadmin_only(client, db):
     department = Department(name="RetentionDept5")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=admin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     forbidden = client.post("/api/retention-policies", json={"name": "GlobalPolicy"}, headers=auth_headers(admin))
@@ -118,6 +121,8 @@ def test_retention_script_retires_then_recycles_and_skips_legal_hold(client, db)
     superadmin = make_user(db, email="retentionscript@example.com", superadmin=True)
     department = Department(name="RetentionDept6")
     db.add(department)
+    db.flush()
+    db.add(Grant(user_id=superadmin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     headers = auth_headers(superadmin)
 
@@ -156,6 +161,8 @@ def test_retention_script_prefers_scoped_policy_over_global(client, db):
     superadmin = make_user(db, email="retentionscopepreference@example.com", superadmin=True)
     department = Department(name="RetentionDept7")
     db.add(department)
+    db.flush()
+    db.add(Grant(user_id=superadmin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     headers = auth_headers(superadmin)
 

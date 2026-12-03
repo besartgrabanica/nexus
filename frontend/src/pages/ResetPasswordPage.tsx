@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import api from '@/lib/api'
-import { Button } from '@/components/ui/Button'
-import { Input } from '@/components/ui/Input'
-import { Card, CardContent } from '@/components/ui/Card'
+import { ArrowLeft, Check, Loader2 } from 'lucide-react'
+import { AuthLayout } from '@/components/layout/AuthLayout'
 import { toast } from '@/store/toast'
 
 export function ResetPasswordPage() {
@@ -27,25 +26,34 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-sm">
-        <CardContent>
-          <h1 className="text-xl font-bold mb-4">Set a new password</h1>
-          <form onSubmit={handleSubmit} className="space-y-3">
-            <Input
-              type="password"
-              placeholder="New password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={8}
-            />
-            <Button type="submit" className="w-full" loading={loading}>
-              Reset password
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </div>
+    <AuthLayout>
+      <h1 className="login-title">Set a new password</h1>
+      <form onSubmit={handleSubmit}>
+        <label className="field-label" htmlFor="reset-password">
+          New password
+        </label>
+        <input
+          id="reset-password"
+          type="password"
+          className="field-input"
+          placeholder="At least 8 characters"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="new-password"
+          autoFocus
+          required
+          minLength={8}
+        />
+        <button type="submit" className="submit-button mt-6" disabled={loading}>
+          {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+          <span>Reset password</span>
+        </button>
+      </form>
+      <div className="text-center mt-4">
+        <Link to="/login" className="login-link inline-flex items-center gap-1">
+          <ArrowLeft className="w-3 h-3" /> Back to sign in
+        </Link>
+      </div>
+    </AuthLayout>
   )
 }

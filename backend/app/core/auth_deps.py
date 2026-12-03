@@ -29,8 +29,12 @@ class Principal:
         return self.api_key is not None
 
     @property
-    def is_superadmin(self) -> bool:
-        return bool(self.user and self.user.is_superadmin)
+    def is_administrator(self) -> bool:
+        return bool(self.user and self.user.is_administrator)
+
+    @property
+    def is_auditor(self) -> bool:
+        return bool(self.user and self.user.is_auditor)
 
 
 def get_current_user(
@@ -100,6 +104,18 @@ def require_service_key_scope(principal: Principal = Depends(get_principal)) -> 
 
 def get_root_admin(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)) -> None:
     """Guards /admin/api-keys. Only the env-var root key works here — not
-    even a Superadmin's JWT is sufficient, by design."""
+    even an Administrator's JWT is sufficient, by design."""
     if credentials is None or credentials.credentials != settings.NEXUS_ROOT_ADMIN_KEY:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid root admin key")
+
+
+def require_administrator(current_user: User = Depends(get_current_user)) -> User:
+    if not current_user.is_administrator:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrators only")
+    return current_user
+
+
+def require_administrator_or_auditor(current_user: User = Depends(get_current_user)) -> User:
+    if not (current_user.is_administrator or current_user.is_auditor):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrators and Auditors only")
+    return current_user

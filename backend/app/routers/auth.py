@@ -5,6 +5,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.core.auth_deps import get_current_user
 from app.core.rate_limit import limiter
 from app.core.security import create_access_token, create_refresh_token, decode_token, hash_password, verify_password
@@ -32,6 +33,15 @@ def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email/username or password")
     if not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account is deactivated")
+    # SSO-enforced deployments: a correct password is still refused for
+    # everyone except Superadmins, who keep it as a break-glass way in when
+    # the identity provider is down. Checked only after the password has
+    # verified, so this response can't be used to probe which accounts exist.
+    if settings.oidc_enabled and not settings.PASSWORD_LOGIN_ENABLED and not user.is_administrator:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Password sign-in is disabled. Use single sign-on.",
+        )
 
     return TokenResponse(
         access_token=create_access_token(user.id),

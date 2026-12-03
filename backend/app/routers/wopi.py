@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.auth_deps import Principal
 from app.core.checkout import new_lock_token
-from app.core.storage import save_version_bytes
+from app.core.storage import display_filename, sanitize_filename, save_version_bytes
 from app.core.wopi_auth import get_wopi_token
 from app.database import get_db
 from app.models import Document, DocumentCheckout, DocumentVersion, User, WopiAccessToken
@@ -30,9 +30,23 @@ def _current_checkout(db: Session, document_id: uuid.UUID) -> DocumentCheckout |
 
 
 def _original_filename(version: DocumentVersion) -> str:
-    stored = version.file_path.rsplit("/", 1)[-1]
-    prefix = f"{version.id}_"
-    return stored[len(prefix):] if stored.startswith(prefix) else stored
+    return display_filename(version)
+
+
+def _export_restrictions(token: WopiAccessToken, user: User | None) -> dict:
+    """For someone who may work on the document but not take a copy of it:
+    the editor hides and refuses export, print and copy-out, and stamps
+    every page with who is looking at it."""
+    if token.can_export:
+        return {}
+    return {
+        "DisableExport": True,
+        "DisablePrint": True,
+        "DisableCopy": True,
+        "HideExportOption": True,
+        "HidePrintOption": True,
+        "WatermarkText": (user.email if user else "Nexus") + " — do not copy",
+    }
 
 
 @router.get("/{file_id}")
@@ -53,6 +67,7 @@ def check_file_info(file_id: uuid.UUID, token: WopiAccessToken = Depends(get_wop
         "UserCanWrite": token.can_write,
         "SupportsLocks": True,
         "SupportsUpdate": token.can_write,
+        **_export_restrictions(token, user),
     }
 
 
@@ -104,6 +119,7 @@ async def put_file(
         changelog_note="Saved from Collabora Online",
         mime_type=mime_type,
         file_path=file_path,
+        filename=sanitize_filename(filename),
         checksum=checksum,
         size_bytes=size_bytes,
     )

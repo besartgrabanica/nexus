@@ -1,3 +1,4 @@
+import { isAdministrator, isAuditor } from '@/lib/roles'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -13,13 +14,13 @@ import { toast } from '@/store/toast'
 import type { Document } from '@/types'
 
 /** Read-only status indicator, shown in the title/badges row regardless of
- * role — separate from LegalHoldControl (the superadmin-only action, tucked
- * in the "More" menu) so a plain viewer can still see hold status. */
+ * role — separate from LegalHoldControl (the Administrator/Auditor-only action, tucked
+ * in the "More" menu) so a plain reader can still see hold status. */
 export function LegalHoldBadge({ document }: { document: Document }) {
   if (!document.legal_hold) return null
   return (
     <Badge variant="destructive">
-      <Scale className="w-3 h-3 mr-1 inline" /> Legal hold
+      <Scale className="w-3 h-3 mr-1 inline -mt-0.5" /> Legal hold
     </Badge>
   )
 }
@@ -50,7 +51,7 @@ export function LegalHoldControl({ document }: { document: Document }) {
     onError: () => toast('Could not clear legal hold', 'destructive'),
   })
 
-  if (!user?.is_superadmin) return null
+  if (!isAdministrator(user) && !isAuditor(user)) return null
 
   return (
     <>
@@ -75,6 +76,9 @@ export function LegalHoldControl({ document }: { document: Document }) {
             }}
             className="space-y-3"
           >
+            <p className="text-muted-foreground">
+              A document on legal hold cannot be deleted or purged until the hold is cleared.
+            </p>
             <Textarea placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} required rows={3} />
             <Button type="submit" className="w-full" loading={setHoldMutation.isPending} disabled={!reason.trim()}>
               Set legal hold

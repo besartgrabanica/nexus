@@ -21,10 +21,10 @@ export function ImagePreview({ documentId, versionId }: { documentId: string; ve
   }, [documentId, versionId])
 
   if (error) return <div className="p-6 text-sm text-destructive">Could not load preview.</div>
-  if (!url) return <div className="p-6 text-sm text-muted-foreground">Loading preview…</div>
+  if (!url) return <div className="empty-state">Loading preview…</div>
 
   return (
-    <div className="flex justify-center p-4 bg-muted/30">
+    <div className="flex justify-center p-4 rounded-md bg-muted">
       <img src={url} alt="Document preview" className="max-h-[560px] max-w-full object-contain rounded-md" />
     </div>
   )

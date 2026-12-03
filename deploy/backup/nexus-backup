@@ -1,0 +1,271 @@
+#!/usr/bin/env bash
+# Nexus backup tool. One backup = one directory under $BACKUP_DIR:
+#
+#   <UTC timestamp>/db.dump     pg_dump custom-format dump of the whole database
+#   <UTC timestamp>/storage/    snapshot of the document storage tree
+#   <UTC timestamp>/MANIFEST    when, how big, checksum of the dump
+#
+# Storage snapshots are hard-linked against the previous one (rsync
+# --link-dest), so an unchanged file costs no extra disk space, yet every
+# backup directory is a complete, independently restorable copy.
+#
+# Commands:
+#   scheduler            run one backup a day at $BACKUP_TIME (container default)
+#   now                  take a backup immediately
+#   list                 show existing backups
+#   verify [NAME]        check a backup is readable (default: latest)
+#   restore NAME --yes   replace the database and restore storage files
+#   healthcheck          exit 1 if the last backup failed or is overdue
+set -Eeuo pipefail
+# Backups hold every document and the whole database: owner-only on disk.
+umask 077
+
+BACKUP_DIR="${BACKUP_DIR:-/backups}"
+STORAGE_DIR="${STORAGE_DIR:-/var/nexus/storage}"
+BACKUP_TIME="${BACKUP_TIME:-02:30}"
+BACKUP_RETENTION_DAYS="${BACKUP_RETENTION_DAYS:-14}"
+BACKUP_KEEP_MIN="${BACKUP_KEEP_MIN:-3}"
+BACKUP_ON_START="${BACKUP_ON_START:-auto}"
+BACKUP_PING_URL="${BACKUP_PING_URL:-}"
+NAME_GLOB='[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]T[0-9][0-9][0-9][0-9][0-9][0-9]Z'
+
+log() { echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) nexus-backup: $*"; }
+die() { log "ERROR: $*" >&2; exit 1; }
+
+require_db_env() {
+  : "${PGHOST:?PGHOST is not set}" "${PGUSER:?PGUSER is not set}" "${PGDATABASE:?PGDATABASE is not set}"
+}
+
+# Newest first.
+list_names() {
+  find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name "$NAME_GLOB" -printf '%f\n' 2>/dev/null | sort -r
+}
+
+latest_name() { list_names | head -n 1; }
+
+resolve_name() {
+  local name="${1:-latest}"
+  if [[ "$name" == "latest" ]]; then
+    name="$(latest_name)"
+    [[ -n "$name" ]] || die "there are no backups in $BACKUP_DIR yet"
+  fi
+  # shellcheck disable=SC2053
+  [[ "$name" == $NAME_GLOB ]] || die "'$name' is not a backup name (expected e.g. 20260131T023000Z or 'latest')"
+  [[ -d "$BACKUP_DIR/$name" ]] || die "no such backup: $name"
+  echo "$name"
+}
+
+ping_monitor() {
+  [[ -n "$BACKUP_PING_URL" ]] || return 0
+  curl -fsS -m 15 --retry 3 -o /dev/null "${BACKUP_PING_URL}${1:-}" || log "WARNING: could not reach BACKUP_PING_URL"
+}
+
+prune() {
+  local cutoff name kept=0
+  cutoff="$(date -u -d "-${BACKUP_RETENTION_DAYS} days" +%Y%m%dT%H%M%SZ)"
+  while read -r name; do
+    [[ -n "$name" ]] || continue
+    kept=$((kept + 1))
+    # Always keep the newest BACKUP_KEEP_MIN, however old: if backups have
+    # been failing for weeks, the last good ones must not age out.
+    if (( kept > BACKUP_KEEP_MIN )) && [[ "$name" < "$cutoff" ]]; then
+      log "pruning $name (older than ${BACKUP_RETENTION_DAYS} days)"
+      rm -rf -- "${BACKUP_DIR:?}/$name"
+    fi
+  done < <(list_names)
+  # Leftovers from a run that was killed mid-way.
+  find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '.incomplete-*' -mmin +720 -exec rm -rf -- {} + 2>/dev/null || true
+}
+
+do_backup() {
+  require_db_env
+  [[ -d "$STORAGE_DIR" ]] || die "storage directory $STORAGE_DIR does not exist"
+  mkdir -p "$BACKUP_DIR"
+  [[ -w "$BACKUP_DIR" ]] || die "backup directory $BACKUP_DIR is not writable"
+
+  local name work previous started
+  name="$(date -u +%Y%m%dT%H%M%SZ)"
+  work="$BACKUP_DIR/.incomplete-$name"
+  previous="$(latest_name)"
+  started="$(date +%s)"
+  [[ ! -e "$BACKUP_DIR/$name" ]] || die "backup $name already exists"
+  rm -rf -- "$work"
+  mkdir -p "$work/storage"
+  # Any failure below removes the half-written directory, so a directory
+  # with a timestamp name is always a finished, verified backup.
+  trap 'rm -rf -- "$work"' ERR
+
+  log "starting backup $name"
+
+  # Database first, files second: version files are only ever added, so
+  # every file the dump refers to is still there when the files are copied.
+  pg_dump --format=custom --no-owner --no-privileges --file="$work/db.dump"
+  pg_restore --list "$work/db.dump" > /dev/null   # proves the dump is readable end to end
+
+  local link_dest=()
+  [[ -n "$previous" && -d "$BACKUP_DIR/$previous/storage" ]] && link_dest=(--link-dest="$BACKUP_DIR/$previous/storage/")
+  rsync -a "${link_dest[@]}" "$STORAGE_DIR/" "$work/storage/"
+
+  {
+    echo "backup=$name"
+    echo "created_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "database=$PGDATABASE"
+    echo "db_dump_bytes=$(stat -c %s "$work/db.dump")"
+    echo "db_dump_sha256=$(sha256sum "$work/db.dump" | cut -d' ' -f1)"
+    echo "storage_files=$(find "$work/storage" -type f | wc -l)"
+    echo "storage_bytes=$(du -sb --apparent-size "$work/storage" | cut -f1)"
+  } > "$work/MANIFEST"
+
+  mv -- "$work" "$BACKUP_DIR/$name"
+  trap - ERR
+  ln -sfn -- "$name" "$BACKUP_DIR/latest"
+  date -u +%Y-%m-%dT%H:%M:%SZ > "$BACKUP_DIR/.last_success"
+
+  prune
+  log "backup $name finished in $(( $(date +%s) - started ))s:" \
+      "$(grep -E '^(db_dump_bytes|storage_files)=' "$BACKUP_DIR/$name/MANIFEST" | tr '\n' ' ')"
+}
+
+# Runs the backup as a separate process so one failed night never stops the
+# scheduler. It has to be a real child process, not a function call or a
+# subshell: bash switches "set -e" off for everything evaluated as an "if"
+# condition, which would let a failed pg_dump carry on to "success".
+run_backup_guarded() {
+  if "$0" _backup; then
+    ping_monitor ""
+    return 0
+  fi
+  mkdir -p "$BACKUP_DIR" && date -u +%Y-%m-%dT%H:%M:%SZ > "$BACKUP_DIR/.last_failure" || true
+  log "ERROR: BACKUP FAILED — the previous backups are untouched"
+  ping_monitor "/fail"
+  return 1
+}
+
+do_list() {
+  local name found=0
+  printf '%-18s %14s %10s\n' "BACKUP" "DB DUMP BYTES" "FILES"
+  while read -r name; do
+    [[ -n "$name" ]] || continue
+    found=1
+    printf '%-18s %14s %10s\n' "$name" \
+      "$(sed -n 's/^db_dump_bytes=//p' "$BACKUP_DIR/$name/MANIFEST" 2>/dev/null)" \
+      "$(sed -n 's/^storage_files=//p' "$BACKUP_DIR/$name/MANIFEST" 2>/dev/null)"
+  done < <(list_names)
+  (( found )) || echo "(none yet)"
+}
+
+do_verify() {
+  local name dir expected actual files
+  name="$(resolve_name "${1:-latest}")"
+  dir="$BACKUP_DIR/$name"
+  [[ -f "$dir/db.dump" && -f "$dir/MANIFEST" && -d "$dir/storage" ]] || die "$name is incomplete"
+  expected="$(sed -n 's/^db_dump_sha256=//p' "$dir/MANIFEST")"
+  actual="$(sha256sum "$dir/db.dump" | cut -d' ' -f1)"
+  [[ "$expected" == "$actual" ]] || die "$name: database dump checksum mismatch — the file changed after it was written"
+  pg_restore --list "$dir/db.dump" > /dev/null || die "$name: database dump is not readable"
+  expected="$(sed -n 's/^storage_files=//p' "$dir/MANIFEST")"
+  files="$(find "$dir/storage" -type f | wc -l)"
+  [[ "$expected" == "$files" ]] || die "$name: expected $expected storage files, found $files"
+  log "$name is intact (dump checksum ok, dump readable, $files storage files)"
+}
+
+do_restore() {
+  local name="" confirmed=0 arg dir
+  for arg in "$@"; do
+    case "$arg" in
+      --yes) confirmed=1 ;;
+      -*) die "unknown option $arg" ;;
+      *) name="$arg" ;;
+    esac
+  done
+  [[ -n "$name" ]] || die "usage: restore <backup name|latest> --yes"
+  require_db_env
+  name="$(resolve_name "$name")"
+  dir="$BACKUP_DIR/$name"
+  do_verify "$name"
+
+  if (( ! confirmed )); then
+    cat >&2 <<MSG
+
+Restoring $name would DELETE the current contents of database "$PGDATABASE"
+on $PGHOST and replace them with the backup, and copy the backed-up files into
+$STORAGE_DIR. Stop the backend first, and take a fresh backup ("now") if the
+current data is worth keeping.
+
+Nothing was changed. Re-run with --yes to go ahead.
+MSG
+    exit 2
+  fi
+  [[ -w "$STORAGE_DIR" ]] || die "$STORAGE_DIR is read-only here — run restore through the 'restore' compose service"
+
+  log "restoring database $PGDATABASE from $name"
+  # Dropped and re-created rather than restored over: no leftovers from the
+  # newer schema can survive. --force disconnects anything still attached.
+  dropdb --if-exists --force --maintenance-db=postgres "$PGDATABASE"
+  createdb --maintenance-db=postgres "$PGDATABASE"
+  pg_restore --no-owner --no-privileges --exit-on-error --dbname="$PGDATABASE" "$dir/db.dump"
+
+  log "restoring storage files from $name"
+  # No --delete: files newer than the backup are left alone. The restored
+  # database simply doesn't refer to them.
+  rsync -a "$dir/storage/" "$STORAGE_DIR/"
+
+  log "restore of $name complete — start the backend again (it applies any newer migrations on startup)"
+}
+
+do_healthcheck() {
+  local success="$BACKUP_DIR/.last_success" failure="$BACKUP_DIR/.last_failure"
+  if [[ -f "$failure" && ( ! -f "$success" || "$failure" -nt "$success" ) ]]; then
+    echo "last backup attempt failed at $(cat "$failure")"; exit 1
+  fi
+  if [[ -f "$success" ]]; then
+    local age=$(( $(date +%s) - $(stat -c %Y "$success") ))
+    if (( age > 26 * 3600 )); then
+      echo "last successful backup is $(( age / 3600 ))h old"; exit 1
+    fi
+    echo "last successful backup at $(cat "$success")"
+  else
+    echo "no backup has run yet"
+  fi
+}
+
+seconds_until_next_run() {
+  local now target
+  now="$(date +%s)"
+  target="$(date -d "today $BACKUP_TIME" +%s)"
+  (( target > now )) || target="$(date -d "tomorrow $BACKUP_TIME" +%s)"
+  echo $(( target - now ))
+}
+
+do_scheduler() {
+  require_db_env
+  [[ "$BACKUP_TIME" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] || die "BACKUP_TIME must be HH:MM (24h), got '$BACKUP_TIME'"
+  log "scheduler started: daily at $BACKUP_TIME ($(date +%Z)), keeping ${BACKUP_RETENTION_DAYS} days in $BACKUP_DIR"
+
+  # A fresh install shouldn't wait up to 24h for its first backup.
+  if [[ "$BACKUP_ON_START" == "true" || ( "$BACKUP_ON_START" == "auto" && -z "$(latest_name)" ) ]]; then
+    run_backup_guarded || true
+  fi
+
+  while true; do
+    local delay
+    delay="$(seconds_until_next_run)"
+    log "next backup in $(( delay / 3600 ))h $(( delay % 3600 / 60 ))m"
+    sleep "$delay" &
+    wait $!   # 'wait' (not a bare sleep) so SIGTERM stops the container promptly
+    run_backup_guarded || true
+  done
+}
+
+trap 'log "stopping"; exit 0' TERM INT
+
+case "${1:-scheduler}" in
+  scheduler) do_scheduler ;;
+  now) run_backup_guarded ;;
+  _backup) do_backup ;;   # internal: see run_backup_guarded
+  list) do_list ;;
+  verify) shift; do_verify "$@" ;;
+  restore) shift; do_restore "$@" ;;
+  healthcheck) do_healthcheck ;;
+  *) die "unknown command '$1' (scheduler | now | list | verify | restore | healthcheck)" ;;
+esac

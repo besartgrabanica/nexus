@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Tags } from 'lucide-react'
 import api from '@/lib/api'
 import { useMetadataFields, useDocumentMetadata } from '@/hooks/useMetadataFields'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input, Select } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 import { toast } from '@/store/toast'
-import type { Document } from '@/types'
+import type { Document, DocumentMetadataValue } from '@/types'
+
+/** One stable "nothing yet" value: a fresh `[]` default on every render would
+ * re-run the effect below on every render ("Maximum update depth exceeded"). */
+const NO_VALUES: DocumentMetadataValue[] = []
 
 export function MetadataForm({ document }: { document: Document }) {
   const queryClient = useQueryClient()
@@ -16,7 +21,7 @@ export function MetadataForm({ document }: { document: Document }) {
     division_id: document.division_id ?? undefined,
   }
   const { data: fields = [] } = useMetadataFields(scopeParams)
-  const { data: values = [] } = useDocumentMetadata(document.id)
+  const { data: values = NO_VALUES } = useDocumentMetadata(document.id)
 
   const [draft, setDraft] = useState<Record<string, unknown>>({})
 
@@ -44,15 +49,17 @@ export function MetadataForm({ document }: { document: Document }) {
   return (
     <Card className="mb-4">
       <CardHeader>
-        <CardTitle>Metadata</CardTitle>
+        <CardTitle>
+          <Tags className="w-4 h-4 text-muted-foreground" aria-hidden /> Metadata
+        </CardTitle>
         <Button size="sm" onClick={() => saveMutation.mutate()} loading={saveMutation.isPending}>
           Save
         </Button>
       </CardHeader>
-      <CardContent className="grid grid-cols-2 gap-3">
+      <CardContent className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
         {fields.map((field) => (
           <div key={field.id}>
-            <label className="text-xs text-muted-foreground mb-1 block">
+            <label className="form-label">
               {field.label} {field.required && <span className="text-destructive">*</span>}
             </label>
             {field.field_type === 'select' ? (

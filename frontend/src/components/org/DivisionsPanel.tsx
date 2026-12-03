@@ -42,7 +42,7 @@ export function DivisionsPanel({ scopeType, scopeId }: { scopeType: Extract<Scop
         className="flex gap-2"
       >
         <Input placeholder="New division name…" value={name} onChange={(e) => setName(e.target.value)} required />
-        <Button type="submit" size="sm" loading={mutation.isPending}>
+        <Button type="submit" loading={mutation.isPending}>
           <Plus className="w-3.5 h-3.5" /> Add
         </Button>
       </form>

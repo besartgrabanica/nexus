@@ -19,7 +19,7 @@ def test_uploader_can_create_folder(client, db):
     department = Department(name="FolderDept1")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
 
     resp = client.post(
@@ -34,7 +34,7 @@ def test_viewer_cannot_create_folder(client, db):
     department = Department(name="FolderDept2")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     resp = client.post(
@@ -48,7 +48,7 @@ def test_nested_folder_and_breadcrumb(client, db):
     department = Department(name="FolderDept3")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 
@@ -112,7 +112,7 @@ def test_document_folder_id_filter_and_root_only(client, db):
     department = Department(name="FolderDept6")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 
@@ -136,8 +136,8 @@ def test_create_document_folder_must_match_scope(client, db):
     other_department = Department(name="FolderDept7Other")
     db.add_all([department, other_department])
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=other_department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=other_department.id))
     db.commit()
     headers = auth_headers(user)
 
@@ -175,7 +175,7 @@ def test_folder_rbac_resolves_via_division_inheritance(client, db):
     division = Division(name="DivA", department_id=department.id)
     db.add(division)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 

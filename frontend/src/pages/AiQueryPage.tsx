@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/layout/PageHeader'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
@@ -5,7 +6,7 @@ import remarkGfm from 'remark-gfm'
 import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { Textarea } from '@/components/ui/Input'
-import { Card } from '@/components/ui/Card'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { ScopePicker } from '@/components/org/ScopePicker'
 import { useAiQuery } from '@/hooks/useAiQuery'
 import { MARKDOWN_CONTENT_CLASSES } from '@/lib/preview'
@@ -32,12 +33,10 @@ export function AiQueryPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold">Ask AI</h1>
-      </div>
+    <div>
+      <PageHeader title="Ask AI" />
 
-      <Card className="p-5 mb-6">
+      <Card className="p-4 mb-4">
         <form onSubmit={handleSubmit} className="space-y-3">
           <Textarea
             placeholder="Ask a question about the documents and wiki pages you have access to…"
@@ -45,9 +44,9 @@ export function AiQueryPage() {
             onChange={(e) => setQuestion(e.target.value)}
             rows={3}
           />
-          <div className="flex items-end justify-between gap-4">
-            <div className="w-80">
-              <div className="text-xs font-medium text-muted-foreground mb-1.5">Scope (optional)</div>
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div className="w-80 max-w-full">
+              <div className="form-label">Scope (optional)</div>
               <ScopePicker value={scope} onChange={setScope} />
             </div>
             <Button type="submit" loading={aiQuery.isPending} disabled={!question.trim()}>
@@ -58,26 +57,32 @@ export function AiQueryPage() {
       </Card>
 
       {aiQuery.isPending ? (
-        <Card className="p-8 text-center text-sm text-muted-foreground">Thinking…</Card>
+        <Card className="empty-state">Thinking…</Card>
       ) : result ? (
-        <Card className="p-5">
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <Sparkles className="w-4 h-4 text-brand" aria-hidden /> Answer
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
           <div className={cn(MARKDOWN_CONTENT_CLASSES)}>
             <ReactMarkdown remarkPlugins={[remarkGfm]}>{result.answer}</ReactMarkdown>
           </div>
           {result.citations.length > 0 && (
-            <div className="mt-5 pt-4 border-t border-border">
-              <div className="text-xs font-medium text-muted-foreground mb-2">Sources</div>
+            <div className="mt-4 pt-3 border-t border-border">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-2">Sources</div>
               <ul className="space-y-1.5">
                 {result.citations.map((citation, i) => (
                   <li key={`${citation.page_id ?? citation.document_id}-${citation.chunk_index}-${i}`} className="text-sm">
                     <Link
                       to={citation.source_type === 'page' ? `/wiki/${citation.page_id}` : `/documents/${citation.document_id}`}
-                      className="font-medium hover:text-primary"
+                      className="font-semibold text-heading hover:text-primary hover:underline"
                     >
                       {citation.document_title}
                     </Link>
                     {citation.source_type === 'page' && (
-                      <span className="ml-2 text-xs text-muted-foreground">Wiki page</span>
+                      <span className="ml-2 tag-chip">Wiki page</span>
                     )}
                     <div className="text-xs text-muted-foreground line-clamp-1">{citation.snippet}</div>
                   </li>
@@ -85,6 +90,7 @@ export function AiQueryPage() {
               </ul>
             </div>
           )}
+          </CardContent>
         </Card>
       ) : null}
     </div>

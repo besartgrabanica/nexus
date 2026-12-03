@@ -38,22 +38,22 @@ export function RaciMatrixView({ tasks, onTaskClick }: RaciMatrixViewProps) {
   const principals = useMemo(() => principalsFromTasks(tasks), [tasks])
 
   if (tasks.length === 0) {
-    return <div className="p-8 text-center text-sm text-muted-foreground">No tasks yet in this scope.</div>
+    return <div className="empty-state">No tasks yet in this scope.</div>
   }
   if (principals.length === 0) {
-    return <div className="p-8 text-center text-sm text-muted-foreground">No one has been assigned a RACI role yet.</div>
+    return <div className="empty-state">No one has been assigned a RACI role yet.</div>
   }
 
   return (
     <div className="overflow-x-auto">
-      <table className="text-sm border-collapse">
+      <table className="data-table">
         <thead>
           <tr>
-            <th className="text-left px-3 py-2 border-b border-r border-border sticky left-0 bg-card">Task</th>
+            <th className="sticky left-0 z-[1] border-r border-border">Task</th>
             {principals.map((p) => (
-              <th key={p.key} className="px-3 py-2 border-b border-border text-xs font-bold uppercase text-muted-foreground whitespace-nowrap">
+              <th key={p.key} className="!text-center">
                 {p.label}
-                {p.isTeam && <span className="block font-normal normal-case text-muted-foreground/70">(team)</span>}
+                {p.isTeam && <span className="block font-normal normal-case tracking-normal text-muted-foreground">(team)</span>}
               </th>
             ))}
           </tr>
@@ -65,17 +65,17 @@ export function RaciMatrixView({ tasks, onTaskClick }: RaciMatrixViewProps) {
               roleByPrincipal.set(assignee.user_id ?? assignee.team_id!, assignee.raci_role)
             }
             return (
-              <tr key={task.id} className="border-b border-border last:border-0">
-                <td className="px-3 py-2 border-r border-border sticky left-0 bg-card">
-                  <button onClick={() => onTaskClick(task)} className="hover:underline text-left">
+              <tr key={task.id} className="group">
+                <td className="border-r border-border sticky left-0 !bg-card group-hover:!bg-muted">
+                  <button onClick={() => onTaskClick(task)} className="hover:underline text-left font-medium text-heading">
                     {task.title}
                   </button>
                 </td>
                 {principals.map((p) => {
                   const role = roleByPrincipal.get(p.key)
                   return (
-                    <td key={p.key} className="px-3 py-2 text-center">
-                      {role ? <Badge variant={RACI_VARIANT[role]}>{role[0].toUpperCase()}</Badge> : <span className="text-muted-foreground/30">—</span>}
+                    <td key={p.key} className="text-center">
+                      {role ? <Badge variant={RACI_VARIANT[role]}>{role[0].toUpperCase()}</Badge> : <span className="text-muted-foreground/40">–</span>}
                     </td>
                   )
                 })}

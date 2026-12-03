@@ -19,7 +19,7 @@ def test_create_document_first_version(client, db):
     department = Department(name="UploadDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
 
     resp = _create_document(client, auth_headers(user), department.id, content=b"version one content")
@@ -91,23 +91,38 @@ def test_new_version_with_stale_expected_number_409(client, db):
     assert len(versions) == 1  # no new row created on conflict
 
 
-def test_uploader_role_cannot_edit_existing_document(client, db):
-    user = make_user(db, email="uploaderonly@example.com")
+def test_author_can_change_own_document_but_not_someone_elses(client, db):
+    author = make_user(db, email="uploaderonly@example.com")
+    colleague = make_user(db, email="uploadercolleague@example.com")
     department = Department(name="UploaderOnlyDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=author.id, role=GrantRole.author, department_id=department.id))
+    db.add(Grant(user_id=colleague.id, role=GrantRole.author, department_id=department.id))
     db.commit()
 
-    created = _create_document(client, auth_headers(user), department.id)
-    doc_id = created.json()["id"]
+    own = _create_document(client, auth_headers(author), department.id).json()["id"]
+    theirs = _create_document(client, auth_headers(colleague), department.id).json()["id"]
 
-    meta = {"expected_version_number": 1}
-    files = {"file": ("test2.txt", io.BytesIO(b"v2"), "text/plain")}
-    resp = client.put(
-        f"/api/documents/{doc_id}", data={"metadata": json.dumps(meta)}, files=files, headers=auth_headers(user)
+    def _upload_v2(doc_id):
+        meta = {"expected_version_number": 1}
+        files = {"file": ("test2.txt", io.BytesIO(b"v2"), "text/plain")}
+        return client.put(
+            f"/api/documents/{doc_id}", data={"metadata": json.dumps(meta)}, files=files, headers=auth_headers(author)
+        )
+
+    assert _upload_v2(own).status_code == 200
+    assert client.patch(f"/api/documents/{own}", json={"title": "Renamed"}, headers=auth_headers(author)).status_code == 200
+
+    assert _upload_v2(theirs).status_code == 403
+    assert client.patch(f"/api/documents/{theirs}", json={"title": "Hijacked"}, headers=auth_headers(author)).status_code == 403
+    assert client.delete(f"/api/documents/{theirs}", headers=auth_headers(author)).status_code == 403
+    # Editing your own is not controlling it: sharing stays with Managers.
+    share = client.post(
+        f"/api/documents/{own}/shares", json={"user_id": str(colleague.id), "role": "reader"}, headers=auth_headers(author)
     )
-    assert resp.status_code == 403
+    assert share.status_code == 403
+    assert client.delete(f"/api/documents/{own}", headers=auth_headers(author)).status_code == 204
 
 
 def test_patch_metadata_only_no_new_version(client, db):
@@ -289,7 +304,7 @@ def test_human_upload_does_not_auto_assign_owner(client, db):
     department = Department(name="NoAutoOwnerDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
 
     resp = _create_document(client, auth_headers(user), department.id)
@@ -319,7 +334,7 @@ def test_admin_can_assign_initial_owner(client, db):
     department = Department(name="AssignOwnerDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=creator.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=creator.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     doc_id = _create_document(client, auth_headers(creator), department.id).json()["id"]
@@ -337,7 +352,7 @@ def test_owner_can_reassign_ownership(client, db):
     department = Department(name="ReassignDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=admin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     doc_id = _create_document(client, auth_headers(admin), department.id).json()["id"]
@@ -356,7 +371,7 @@ def test_unrelated_editor_cannot_assign_ownership(client, db):
     department = Department(name="UnrelatedReassignDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=admin.id, role=GrantRole.manager, department_id=department.id))
     db.add(Grant(user_id=editor.id, role=GrantRole.editor, department_id=department.id))
     db.commit()
 
@@ -372,7 +387,7 @@ def test_document_admin_can_reassign_ownership(client, db):
     department = Department(name="AdminReassignDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=admin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     doc_id = _create_document(client, auth_headers(admin), department.id).json()["id"]
@@ -388,7 +403,7 @@ def test_reassign_to_nonexistent_user_404s(client, db):
     department = Department(name="GhostOwnerDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=admin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     doc_id = _create_document(client, auth_headers(admin), department.id).json()["id"]

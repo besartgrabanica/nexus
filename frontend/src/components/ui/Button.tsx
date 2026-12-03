@@ -1,19 +1,21 @@
 import { cn } from '@/lib/utils'
 import { Loader2 } from 'lucide-react'
 
+/* LevelCheck's buttons: navy primary, outlined secondary actions; `default`
+ * is its usual small button, `sm` its extra-small one for table rows. */
 const variants = {
-  default: 'bg-primary text-white hover:bg-primary/90 shadow-sm',
-  secondary: 'bg-secondary text-secondary-foreground border border-border hover:bg-accent',
-  destructive: 'bg-destructive text-white hover:bg-destructive/90',
-  outline: 'border border-border bg-card text-foreground hover:bg-accent hover:border-primary',
-  ghost: 'hover:bg-accent text-muted-foreground',
+  default: 'bg-primary text-white border border-primary hover:bg-[var(--primary-hover)] hover:border-[var(--primary-hover)]',
+  secondary: 'bg-card text-foreground border border-border hover:bg-accent',
+  destructive: 'bg-destructive text-white border border-destructive hover:brightness-90',
+  outline: 'bg-transparent text-primary border border-primary hover:bg-primary hover:text-white',
+  ghost: 'border border-transparent text-muted-foreground hover:bg-accent hover:text-heading',
 }
 
 const sizes = {
-  default: 'h-9 px-4 py-2 text-sm',
-  sm: 'h-7 px-3 text-xs',
-  lg: 'h-10 px-6 text-sm',
-  icon: 'h-9 w-9',
+  default: 'h-8 px-3 text-sm rounded-md',
+  sm: 'h-[26px] px-2 text-xs rounded',
+  lg: 'h-10 px-5 text-sm rounded-md',
+  icon: 'h-8 w-8 rounded-md',
 }
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -34,7 +36,7 @@ export function Button({
   return (
     <button
       className={cn(
-        'inline-flex items-center justify-center gap-1.5 rounded-md font-medium tracking-tight whitespace-nowrap transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
+        'inline-flex items-center justify-center gap-1.5 font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:shadow-[0_0_0_0.2rem_rgba(var(--primary-rgb),0.25)] disabled:pointer-events-none disabled:opacity-60',
         variants[variant],
         sizes[size],
         className,

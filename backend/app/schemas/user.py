@@ -3,6 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
+from app.models.user import PlatformRole
 from app.schemas.grant import GrantOut
 
 
@@ -13,7 +14,7 @@ class UserOut(BaseModel):
     username: str | None = None
     full_name: str
     is_active: bool
-    is_superadmin: bool
+    platform_role: PlatformRole
     created_at: datetime
 
 
@@ -25,8 +26,8 @@ class UserActiveUpdate(BaseModel):
     is_active: bool
 
 
-class UserSuperadminUpdate(BaseModel):
-    is_superadmin: bool
+class UserPlatformRoleUpdate(BaseModel):
+    platform_role: PlatformRole
 
 
 class UserSearchResult(BaseModel):

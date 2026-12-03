@@ -20,10 +20,14 @@ services:
     container_name: nexus_backend
     restart: unless-stopped
     env_file: ./backend/.env
+    environment:
+      # Lets the backend turn office files into watermarked pages for
+      # people who may read a document but not download it.
+      COLLABORA_INTERNAL_URL: http://collabora:9980
     volumes:
       - nexus_storage:/var/nexus/storage
-    ports:
-      - "8000:8000"
+    # No published port: the API is reached through the HTTPS proxy
+    # (https://<NEXUS_DOMAIN>/api/...), by browsers and service API keys alike.
     depends_on:
       db:
         condition: service_healthy
@@ -32,10 +36,75 @@ services:
     build: ./frontend
     container_name: nexus_frontend
     restart: unless-stopped
-    ports:
-      - "3000:80"
+    # No published port either — only the proxy below talks to it.
     depends_on:
       - backend
+
+  # HTTPS front door: terminates TLS, redirects HTTP to HTTPS, and forwards
+  # to the frontend's nginx. Certificate source is chosen with NEXUS_TLS —
+  # see deploy/caddy/Caddyfile.
+  proxy:
+    image: caddy:2-alpine
+    container_name: nexus_proxy
+    restart: unless-stopped
+    environment:
+      NEXUS_DOMAIN: ${NEXUS_DOMAIN:-localhost}
+      NEXUS_TLS: ${NEXUS_TLS:-internal}
+    ports:
+      - "${NEXUS_HTTP_PORT:-80}:80"
+      - "${NEXUS_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${NEXUS_TLS_CERT_DIR:-./deploy/caddy/certs}:/certs:ro
+      # Issued certificates and the local CA live here — keep this volume,
+      # or Let's Encrypt certificates are re-requested on every recreate.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+
+  # Nightly backup of the database and the document files — see
+  # deploy/backup/nexus-backup and the README's "Backups" section.
+  backup:
+    build: ./deploy/backup
+    container_name: nexus_backup
+    restart: unless-stopped
+    environment: &backup_env
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-nexus_user}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-nexus}
+      TZ: ${TZ:-UTC}
+      BACKUP_TIME: ${BACKUP_TIME:-02:30}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_PING_URL: ${BACKUP_PING_URL:-}
+    volumes:
+      # Read-only: the scheduled job can never damage the live files.
+      - nexus_storage:/var/nexus/storage:ro
+      - ${NEXUS_BACKUP_DIR:-/var/nexus/backups}:/backups
+    healthcheck:
+      test: ["CMD", "nexus-backup", "healthcheck"]
+      interval: 10m
+      timeout: 30s
+      retries: 1
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # Same image with the storage volume writable, only ever started by hand:
+  #   docker compose run --rm restore latest --yes
+  restore:
+    build: ./deploy/backup
+    profiles: ["restore"]
+    environment: *backup_env
+    entrypoint: ["nexus-backup", "restore"]
+    command: []
+    volumes:
+      - nexus_storage:/var/nexus/storage
+      - ${NEXUS_BACKUP_DIR:-/var/nexus/backups}:/backups:ro
+    depends_on:
+      db:
+        condition: service_healthy
 
   # Self-hosted Office editing engine (docx/xlsx/pptx) via the WOPI protocol.
   # Not exposed on a published port — reached only via the frontend's nginx
@@ -57,6 +126,8 @@ services:
 
 volumes:
   postgres_data:
+  caddy_data:
+  caddy_config:
   nexus_storage:
     driver_opts:
       type: none

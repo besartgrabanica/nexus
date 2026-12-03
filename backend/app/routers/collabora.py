@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.core.auth_deps import Principal, get_principal
-from app.core.permissions import check_document_access
+from app.core.permissions import check_document_access, document_access
 from app.core.wopi_auth import hash_wopi_token
 from app.database import get_db
 from app.models import GrantRole, WopiAccessToken
@@ -34,6 +34,7 @@ def create_collabora_session(
             document_id=document_id,
             user_id=principal.user.id,
             can_write=True,
+            can_export=document_access(db, principal, document).can_download,
             expires_at=datetime.now(timezone.utc) + timedelta(minutes=settings.WOPI_TOKEN_TTL_MINUTES),
         )
     )

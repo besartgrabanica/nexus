@@ -24,7 +24,7 @@ def _make_owner_and_document(client, db, dept_name):
     department = Department(name=dept_name)
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=owner.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=owner.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     doc_id = _create_document(client, auth_headers(owner), department.id).json()["id"]
     return owner, doc_id

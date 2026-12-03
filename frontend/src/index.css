@@ -2,61 +2,900 @@
 @tailwind components;
 @tailwind utilities;
 
-/* A single, uniform ~8% bump to the root font-size — since almost every
- * Tailwind utility here (text-sm, p-3, h-9, gap-2, rounded-md, etc.) is
- * defined in rem, this nudges buttons/fonts/spacing/icons up together
- * proportionally without touching every component individually. */
-html {
-  font-size: 108%;
+/* ─────────────────────────────────────────────────────────────────────────
+ * Design system shared with LevelCheck / ShiftPlanner (their
+ * static/css/custom.css): same tokens, sidebar shell, topbar, cards, tables,
+ * badges and light/dark themes, so the company apps look and feel the same.
+ *
+ * These variables are the single source of colour. Tailwind's semantic
+ * colours (bg-card, border-border, text-muted-foreground, bg-primary, …) are
+ * mapped onto them in tailwind.config.js — use those classes in components
+ * and never hard-code a hex value for a theme colour.
+ * ───────────────────────────────────────────────────────────────────────── */
+
+/* ── Variables (identical to LevelCheck) ───────────────────────────────── */
+:root {
+  --sidebar-width: 240px;
+  --topbar-height: 56px;
+  --sidebar-bg: #faf9f6;
+  --sidebar-border: #e8e5dc;
+  --sidebar-text: #6b7280;
+  --sidebar-active-bg: #f1efe9;
+  --sidebar-active-text: #1e2a4a;
+  --sidebar-eyebrow: #3f5578;
+  --primary: #1e2a4a;
+  --primary-rgb: 30, 42, 74;
+  --primary-hover: #16203a;
+  --primary-light: #e7ebf3;
+  --accent: #1396d4;
+  --success: #16a34a;
+  --warning: #d97706;
+  --danger: #dc2626;
+
+  --content-bg: #e1e7f1;
+  --topbar-bg: #ffffff;
+  --topbar-border: #d2dae8;
+  --card-bg: #ffffff;
+  --card-border: #ccd5e6;
+  --card-shadow: 0 2px 10px rgba(30, 42, 74, 0.1);
+  --body-text: #1e293b;
+  --heading-text: #0f172a;
+  --muted-text: #64748b;
+  --nav-label-color: #9a9488;
+
+  /* Nexus additions, derived from the tokens above. */
+  --primary-text: var(--primary); /* primary used as a text colour */
+  --hover-bg: rgba(var(--primary-rgb), 0.07); /* hover surface that works on cards and on the page */
+  --menu-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  --highlight-bg: #fff9e0;
+  --radius: 0.5rem;
+
+  color-scheme: light;
 }
 
-@layer base {
-  :root {
-    --background: 228 100% 97%;
-    --foreground: 222 47% 11%;
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
-    --primary: 221 83% 53%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 228 60% 96%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 228 40% 94%;
-    --muted-foreground: 220 9% 46%;
-    --accent: 228 55% 93%;
-    --accent-foreground: 222 47% 11%;
-    --destructive: 0 84% 60%;
-    --destructive-foreground: 0 0% 100%;
-    --border: 225 35% 87%;
-    --input: 225 35% 87%;
-    --ring: 221 83% 53%;
-    --success: 142 71% 45%;
-    --success-foreground: 0 0% 100%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 0 0% 100%;
-    --radius: 0.75rem;
-  }
+/* Dark (Navy Dark), same values as LevelCheck. */
+html[data-theme='dark'] {
+  --sidebar-bg: #141b2e;
+  --sidebar-border: #232d47;
+  --sidebar-text: #8b96b3;
+  --sidebar-active-bg: #1e2740;
+  --sidebar-active-text: #f1f4fa;
+  --sidebar-eyebrow: #9db4d8;
+  --nav-label-color: #6d7a9c;
+  --primary: #4a6fa5;
+  --primary-rgb: 74, 111, 165;
+  --primary-hover: #5a80b8;
+  --primary-light: #22314f;
+  --content-bg: #0d1220;
+  --topbar-bg: #121a2c;
+  --topbar-border: #232d47;
+  --card-bg: #1b2438;
+  --card-border: #2a3552;
+  --card-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  --body-text: #dbe2f0;
+  --heading-text: #f4f6fb;
+  --muted-text: #8b96b3;
 
-  :root[data-theme='dark'] {
-    --background: 222 47% 8%;
-    --foreground: 210 40% 96%;
-    --card: 222 40% 12%;
-    --card-foreground: 210 40% 96%;
-    --secondary: 222 30% 16%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 222 30% 16%;
-    --muted-foreground: 220 15% 65%;
-    --accent: 222 30% 18%;
-    --accent-foreground: 210 40% 96%;
-    --border: 222 25% 22%;
-    --input: 222 25% 22%;
-  }
+  --primary-text: #9db4d8;
+  --hover-bg: rgba(var(--primary-rgb), 0.18);
+  --menu-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  --highlight-bg: #2c2a1b;
+
+  color-scheme: dark;
 }
 
+/* ── Base ──────────────────────────────────────────────────────────────── */
 @layer base {
   * {
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    background: var(--content-bg);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-size: 0.875rem;
+    color: var(--body-text);
+    @apply antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: var(--heading-text);
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--primary);
+  }
+  ::placeholder {
+    color: var(--muted-text);
+    opacity: 0.75;
+  }
+  ::selection {
+    background: rgba(var(--primary-rgb), 0.25);
+  }
+}
+
+@layer components {
+  /* ── Sidebar shell ───────────────────────────────────────────────────── */
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: var(--sidebar-width);
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--sidebar-border);
+    display: flex;
+    flex-direction: column;
+    z-index: 1000;
+  }
+  .main-wrapper {
+    margin-left: var(--sidebar-width);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .sidebar-brand {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--sidebar-border);
+  }
+  .brand-name {
+    display: block;
+    text-align: center;
+    font-weight: 900;
+    font-size: 1.3rem;
+    letter-spacing: -0.01em;
+    line-height: 1.5;
+    margin-top: 10px;
+    padding: 0 16px;
+  }
+  .brand-name-dark {
+    color: var(--sidebar-active-text);
+  }
+  .brand-name-accent {
+    color: var(--accent);
+  }
+  .brand-logo-band {
+    width: 100%;
+    padding: 18px 20px 0;
+    box-sizing: border-box;
+  }
+  .brand-logo-full {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  html[data-theme='dark'] .brand-logo-band {
+    background: linear-gradient(180deg, #1e2a4a, var(--sidebar-bg));
+  }
+  html[data-theme='dark'] .brand-logo-full {
+    filter: invert(1) hue-rotate(180deg) brightness(1.1);
+  }
+
+  /* Unlike LevelCheck, only the link list scrolls: Nexus has more entries
+     than fit on a laptop screen, and the footer (account, sign out,
+     appearance) should stay reachable. */
+  .sidebar-nav {
+    list-style: none;
+    padding: 12px 8px;
+    margin: 0;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .nav-section-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--nav-label-color);
+    padding: 12px 8px 4px;
+  }
+  .sidebar-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    color: var(--sidebar-text);
+    text-decoration: none;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    transition:
+      background 0.15s,
+      color 0.15s;
+    margin-bottom: 2px;
+  }
+  .sidebar-link svg {
+    width: 16px;
+    height: 16px;
+    margin: 0 1px;
+    flex-shrink: 0;
+  }
+  .sidebar-link:hover {
+    background: var(--sidebar-active-bg);
+    color: var(--sidebar-active-text);
+  }
+  .sidebar-link.active {
+    background: var(--primary);
+    color: white;
+  }
+  .nav-badge {
+    margin-left: auto;
+    background: rgba(var(--primary-rgb), 0.25);
+    color: var(--sidebar-eyebrow);
+    font-size: 0.7rem;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .sidebar-link.active .nav-badge {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+  }
+
+  .sidebar-footer {
+    padding: 12px 16px;
+    border-top: 1px solid var(--sidebar-border);
+  }
+  .sidebar-muted {
+    color: var(--sidebar-text);
+  }
+  .appearance-switcher {
+    display: flex;
+    gap: 6px;
+    margin: 10px 0 0;
+  }
+  .appearance-btn {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 30px;
+    border: 1px solid var(--sidebar-border);
+    background: transparent;
+    color: var(--sidebar-text);
+    border-radius: 7px;
+    transition:
+      background 0.15s,
+      color 0.15s,
+      border-color 0.15s;
+  }
+  .appearance-btn:hover {
+    color: var(--sidebar-active-text);
+    border-color: var(--sidebar-text);
+  }
+  .appearance-btn.active {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+  }
+  .logout-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--sidebar-border);
+    background: transparent;
+    color: var(--sidebar-text);
+    transition:
+      color 0.15s,
+      border-color 0.15s;
+  }
+  .logout-btn:hover {
+    color: var(--sidebar-active-text);
+    border-color: var(--sidebar-text);
+  }
+
+  /* ── Topbar ──────────────────────────────────────────────────────────── */
+  .topbar {
+    min-height: var(--topbar-height);
+    background: var(--topbar-bg);
+    border-bottom: 1px solid var(--topbar-border);
+    display: flex;
+    align-items: center;
+    padding: 0 24px;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .topbar-title {
+    font-weight: 600;
+    font-size: 1rem;
+    color: var(--heading-text);
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .topbar-title > .topbar-title-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .topbar-crumb {
+    color: var(--muted-text);
+    font-weight: 400;
+    text-decoration: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-shrink: 2;
+  }
+  .topbar-crumb-item {
+    display: contents;
+  }
+  a.topbar-crumb:hover {
+    color: var(--heading-text);
+  }
+  .topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+  .topbar-actions:empty {
+    display: none;
+  }
+  .main-content {
+    padding: 24px;
+    flex: 1;
+    min-width: 0;
+  }
+  .sidebar-toggle {
+    display: none;
+    border: 0;
+    background: transparent;
+    color: var(--heading-text);
+    padding: 4px;
+    margin-left: -4px;
+  }
+  .sidebar-backdrop {
+    display: none;
+  }
+
+  @media (max-width: 991.98px) {
+    .sidebar {
+      transform: translateX(-100%);
+      transition: transform 0.2s;
+    }
+    .sidebar.open {
+      transform: none;
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.25);
+    }
+    .sidebar-backdrop.open {
+      display: block;
+      position: fixed;
+      inset: 0;
+      z-index: 999;
+      background: rgba(0, 0, 0, 0.25);
+    }
+    .main-wrapper {
+      margin-left: 0;
+    }
+    .main-content {
+      padding: 16px;
+    }
+    .sidebar-toggle {
+      display: inline-flex;
+    }
+    .topbar {
+      padding: 0 16px;
+      flex-wrap: wrap;
+      row-gap: 0;
+    }
+    /* The title keeps at least half the bar; the breadcrumb trail is dropped. */
+    .topbar-title {
+      min-height: var(--topbar-height);
+      min-width: 50%;
+    }
+    .topbar-crumb-item {
+      display: none;
+    }
+    /* Page actions that don't fit next to the title drop onto a second line. */
+    .topbar-actions {
+      flex-wrap: wrap;
+      max-width: 100%;
+      padding: 8px 0;
+      margin-left: auto;
+    }
+  }
+
+  /* ── Tables ──────────────────────────────────────────────────────────── */
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--body-text);
+    font-size: 0.875rem;
+  }
+  .data-table th {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    text-align: left;
+    white-space: nowrap;
+    color: var(--muted-text);
+    background: var(--content-bg);
+    border-bottom: 2px solid var(--card-border);
+    padding: 10px 12px;
+  }
+  .data-table td {
+    padding: 10px 12px;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--card-border);
+  }
+  .data-table tbody tr:last-child > td {
+    border-bottom: 0;
+  }
+  .data-table tbody tr:hover > td {
+    background: var(--content-bg);
+  }
+  .data-table tr.highlight > td {
+    background: var(--highlight-bg);
+  }
+  .data-table .text-right {
+    text-align: right;
+  }
+  /* Rounded corners when the table is the first/only child of a card. */
+  .data-table thead tr:first-child th:first-child {
+    border-top-left-radius: 9px;
+  }
+  .data-table thead tr:first-child th:last-child {
+    border-top-right-radius: 9px;
+  }
+  .table-responsive {
+    overflow-x: auto;
+    position: relative; /* so absolutely positioned bits (sr-only labels) scroll with the table */
+  }
+
+  /* ── Badges and status ───────────────────────────────────────────────── */
+  .role-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.5;
+    border: 1px solid var(--card-border);
+    background: transparent;
+    color: var(--muted-text);
+    white-space: nowrap;
+  }
+  .role-badge--accent {
+    color: var(--primary-text);
+    border-color: var(--primary);
+  }
+  .role-badge--solid {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .role-badge--warning {
+    color: var(--warning);
+    border-color: var(--warning);
+  }
+  .role-badge--success {
+    color: var(--success);
+    border-color: var(--success);
+  }
+  .role-badge--danger {
+    color: var(--danger);
+    border-color: var(--danger);
+  }
+  .status-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--muted-text);
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+  }
+  .status-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-right: 6px;
+    flex-shrink: 0;
+  }
+  .status-dot--active {
+    background: var(--success);
+  }
+  .status-dot--pending {
+    background: var(--warning);
+  }
+  .status-dot--revoked {
+    background: var(--danger);
+  }
+  .status-dot--neutral {
+    background: var(--muted-text);
+  }
+  .status-dot--accent {
+    background: var(--accent);
+  }
+  .tag-chip {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    border: 1px solid var(--card-border);
+    color: var(--muted-text);
+    background: transparent;
+    white-space: nowrap;
+  }
+  .tag-chip--accent {
+    color: var(--primary-text);
+    border-color: var(--primary);
+  }
+
+  /* ── Alerts ──────────────────────────────────────────────────────────── */
+  .alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 14px;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    color: var(--body-text);
+    border-left: 3px solid var(--muted-text);
+  }
+  .alert > svg {
+    width: 16px;
+    height: 16px;
+    margin-top: 2px;
+    flex-shrink: 0;
+    color: var(--muted-text);
+  }
+  .alert-info {
+    border-left-color: var(--primary);
+  }
+  .alert-warning {
+    border-left-color: var(--warning);
+  }
+  .alert-danger {
+    border-left-color: var(--danger);
+  }
+  .alert-success {
+    border-left-color: var(--success);
+  }
+  .alert-info > svg {
+    color: var(--primary-text);
+  }
+  .alert-warning > svg {
+    color: var(--warning);
+  }
+  .alert-danger > svg {
+    color: var(--danger);
+  }
+  .alert-success > svg {
+    color: var(--success);
+  }
+
+  /* ── Form controls ───────────────────────────────────────────────────── */
+  .form-control {
+    display: block;
+    width: 100%;
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--body-text);
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 6px;
+    transition:
+      border-color 0.15s,
+      box-shadow 0.15s;
+  }
+  .form-control:focus {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 0.2rem rgba(var(--primary-rgb), 0.15);
+  }
+  html[data-theme='dark'] .form-control:focus {
+    box-shadow: 0 0 0 0.2rem rgba(var(--primary-rgb), 0.35);
+  }
+  .form-control:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+  .form-label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--body-text);
+    margin-bottom: 4px;
+  }
+
+  /* ── Small layout helpers used by pages ──────────────────────────────── */
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 18px;
+  }
+  .page-lead {
+    color: var(--muted-text);
+    margin-bottom: 16px;
+    max-width: 75ch;
+  }
+  .empty-state {
+    padding: 40px 16px;
+    text-align: center;
+    color: var(--muted-text);
+  }
+
+  /* ── Signed-out pages (LevelCheck's _auth_base.html; always light) ───── */
+  .auth-page {
+    --ps-background: #f0f4ff;
+    --ps-foreground: #111827;
+    --ps-primary: #1d4ed8;
+    --ps-primary-hover: #1e40af;
+    --ps-primary-light: #38bdf8;
+    --ps-accent: #1396d4;
+    --ps-border: #dde3f0;
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    overflow: hidden;
+    font-family: 'Outfit', 'Inter', system-ui, -apple-system, sans-serif;
+    color: var(--ps-foreground);
+    color-scheme: light;
+  }
+  .auth-page .background-layer {
+    position: absolute;
+    inset: 0;
+  }
+  .auth-page .background-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .auth-page .background-overlay {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to bottom, rgba(11, 18, 32, 0.8), rgba(11, 18, 32, 0.7) 50%, rgba(11, 18, 32, 0.85));
+  }
+  .login-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 384px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .login-card {
+    width: 100%;
+    background-color: #ffffff;
+    border: 1px solid var(--ps-border);
+    border-radius: 20px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    padding: 32px;
+  }
+  .login-card .brand-block {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 24px;
+  }
+  .login-card .brand-logo {
+    height: 80px;
+    width: auto;
+    margin-bottom: 12px;
+  }
+  .wordmark-text {
+    font-weight: 900;
+    font-size: 1.6rem;
+    letter-spacing: -0.01em;
+    line-height: 1;
+    margin: 0;
+  }
+  .wordmark-dark {
+    color: var(--ps-foreground);
+  }
+  .wordmark-accent {
+    color: var(--ps-accent);
+  }
+  .wordmark-underline {
+    height: 3px;
+    width: 40px;
+    margin: 8px auto 0;
+    border-radius: 99px;
+    background: linear-gradient(to right, var(--ps-primary), var(--ps-primary-light));
+  }
+  .login-card .tagline {
+    color: #4b5563;
+    font-size: 0.85rem;
+    font-weight: 500;
+    margin: 12px 0 0;
+    text-align: center;
+    line-height: 1.3;
+  }
+  .login-title {
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--ps-foreground);
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  .field-label {
+    display: block;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #374151;
+    margin-bottom: 6px;
+  }
+  .field-input {
+    width: 100%;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 7px;
+    border: 1px solid var(--ps-border);
+    background-color: var(--ps-background);
+    font-size: 0.87rem;
+    color: var(--ps-foreground);
+    font-family: inherit;
+    transition:
+      border-color 0.15s ease,
+      background-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+  .field-input::placeholder {
+    color: #9ca3af;
+    opacity: 1;
+  }
+  .field-input:focus {
+    outline: none;
+    border-color: var(--ps-primary);
+    background-color: #ffffff;
+    box-shadow: 0 0 0 3px #dbeafe;
+  }
+  .submit-button {
+    width: 100%;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border-radius: 7px;
+    border: none;
+    background-color: var(--ps-primary);
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 600;
+    font-family: inherit;
+    text-decoration: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    transition: background-color 0.15s ease;
+  }
+  .submit-button:hover {
+    background-color: var(--ps-primary-hover);
+  }
+  .submit-button:disabled {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+  .submit-button--outline {
+    background-color: #ffffff;
+    color: var(--ps-foreground);
+    border: 1px solid var(--ps-border);
+    box-shadow: none;
+  }
+  .submit-button--outline:hover {
+    background-color: var(--ps-background);
+  }
+  .login-error {
+    font-size: 0.8rem;
+    border-left: 3px solid #dc2626;
+    background: #fef2f2;
+    color: #991b1b;
+    padding: 8px 10px;
+    border-radius: 6px;
+  }
+  .login-note {
+    font-size: 0.8rem;
+    border-left: 3px solid #1d4ed8;
+    background: #eff6ff;
+    color: #1e3a8a;
+    padding: 8px 10px;
+    border-radius: 6px;
+  }
+  .login-intro {
+    font-size: 0.82rem;
+    color: #374151;
+    text-align: center;
+  }
+  .login-link {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--ps-primary);
+    text-decoration: none;
+  }
+  .login-link:hover {
+    text-decoration: underline;
+  }
+  .login-divider {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 20px 0;
+    font-size: 0.7rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #6b7280;
+  }
+  .login-divider::before,
+  .login-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--ps-border);
+  }
+  .login-footer {
+    color: rgba(255, 255, 255, 0.5);
+    font-size: 0.8rem;
+    text-align: center;
+    margin-top: 16px;
+  }
+
+  /* ── Signed-out document viewer (LevelCheck's candidate header) ──────── */
+  .public-header {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: var(--topbar-bg);
+    border-bottom: 1px solid var(--topbar-border);
+    box-shadow: 0 2px 10px rgba(30, 42, 74, 0.06);
+  }
+  .public-header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 68px;
+    width: 100%;
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+  .public-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .public-brand img {
+    height: 34px;
+    width: auto;
+  }
+  html[data-theme='dark'] .public-brand img {
+    filter: invert(1) hue-rotate(180deg) brightness(1.1);
+  }
+  .public-brand .brand-name {
+    margin: 0;
+    padding: 0;
+    font-size: 1.15rem;
+    line-height: 1.1;
+  }
+  .public-brand .brand-name-dark {
+    color: var(--heading-text);
   }
 }

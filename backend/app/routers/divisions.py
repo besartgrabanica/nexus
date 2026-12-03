@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth_deps import Principal, get_current_user, get_principal
-from app.core.permissions import Scope, check_access
+from app.core.permissions import Scope, check_access, check_unit_admin
 from app.database import get_db
 from app.models import Department, Division, GrantRole, Project, User
 from app.schemas.org import DivisionCreate, DivisionOut, DivisionUpdate
@@ -41,7 +41,7 @@ def create_division(payload: DivisionCreate, current_user: User = Depends(get_cu
     if payload.project_id and not db.get(Project, payload.project_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
 
-    check_access(db, Principal(user=current_user), GrantRole.admin, scope)
+    check_unit_admin(db, Principal(user=current_user), scope)
 
     division = Division(
         name=payload.name, description=payload.description, department_id=payload.department_id, project_id=payload.project_id
@@ -67,7 +67,7 @@ def update_division(
     division = db.get(Division, division_id)
     if not division:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Division not found")
-    check_access(db, Principal(user=current_user), GrantRole.admin, _parent_scope(division))
+    check_unit_admin(db, Principal(user=current_user), _parent_scope(division))
 
     if payload.name is not None:
         division.name = payload.name
@@ -83,7 +83,7 @@ def delete_division(division_id: uuid.UUID, current_user: User = Depends(get_cur
     division = db.get(Division, division_id)
     if not division:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Division not found")
-    check_access(db, Principal(user=current_user), GrantRole.admin, _parent_scope(division))
+    check_unit_admin(db, Principal(user=current_user), _parent_scope(division))
 
     db.delete(division)
     try:

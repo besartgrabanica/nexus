@@ -20,7 +20,7 @@ export function CollaboraEditor({ open, onClose, documentId }: { open: boolean; 
     <Dialog open={open} onClose={onClose} title="Edit in Collabora Online" className="max-w-5xl">
       <div className="h-[75vh]">
         {error && <div className="p-6 text-sm text-destructive">Could not start an editing session — check your permissions.</div>}
-        {!error && !iframeSrc && <div className="p-6 text-sm text-muted-foreground">Starting editor…</div>}
+        {!error && !iframeSrc && <div className="empty-state">Starting editor…</div>}
         {iframeSrc && (
           <iframe
             src={iframeSrc}

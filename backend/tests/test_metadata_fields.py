@@ -18,7 +18,7 @@ def test_admin_can_create_field_editor_cannot(client, db):
     department = Department(name="MetaDept1")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=admin.id, role=GrantRole.manager, department_id=department.id))
     db.add(Grant(user_id=editor.id, role=GrantRole.editor, department_id=department.id))
     db.commit()
 
@@ -42,7 +42,7 @@ def test_division_inherits_department_field_definitions(client, db):
     division = Division(name="MetaDiv", department_id=department.id)
     db.add(division)
     db.flush()
-    db.add(Grant(user_id=admin.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=admin.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     client.post(
@@ -61,7 +61,7 @@ def test_set_metadata_value_type_mismatch_returns_422(client, db):
     department = Department(name="MetaDept3")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 
@@ -87,7 +87,7 @@ def test_set_and_get_metadata_value_round_trip(client, db):
     department = Department(name="MetaDept4")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 
@@ -123,7 +123,7 @@ def test_select_value_not_in_options_rejected(client, db):
     department = Department(name="MetaDept5")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 

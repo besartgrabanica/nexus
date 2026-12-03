@@ -3,7 +3,9 @@ import uuid
 from fastapi import BackgroundTasks
 from sqlalchemy.orm import Session
 
-from app.models import Document, Folder, Subscription, User
+from app.core.auth_deps import Principal
+from app.core.permissions import folder_access, has_document_access
+from app.models import Document, Folder, GrantRole, Subscription, User
 from app.services.notifications import send_subscription_email
 
 
@@ -58,7 +60,15 @@ def notify_subscribers(
         seen_user_ids.add(sub.user_id)
 
         user = db.get(User, sub.user_id)
-        if user is None:
+        if user is None or not user.is_active:
+            continue
+        # Watching something is not access to it: someone who has since
+        # been shut out (folder restricted, grant removed) hears nothing.
+        watcher = Principal(user=user)
+        if document is not None:
+            if not has_document_access(db, watcher, GrantRole.reader, document):
+                continue
+        elif folder_access(db, watcher, folder) is None:
             continue
         subject = f'"{title}" — {event_type.replace("_", " ")}'
         if background_tasks is not None:

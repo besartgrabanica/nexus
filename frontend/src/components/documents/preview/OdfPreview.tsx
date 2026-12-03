@@ -18,14 +18,14 @@ export function OdfPreview({ documentId, versionId }: { documentId: string; vers
   }, [documentId, versionId])
 
   if (error) return <div className="p-6 text-sm text-destructive">Could not load preview.</div>
-  if (text === null) return <div className="p-6 text-sm text-muted-foreground">Loading preview…</div>
+  if (text === null) return <div className="empty-state">Loading preview…</div>
 
   return (
     <div className="p-4">
       <div className="text-xs text-muted-foreground mb-2">
         Showing extracted text — open "Edit in Collabora" for the fully formatted document.
       </div>
-      <div className="whitespace-pre-wrap text-sm max-h-[480px] overflow-auto p-3 rounded-md border border-border bg-muted/30">
+      <div className="whitespace-pre-wrap text-sm max-h-[480px] overflow-auto p-3 rounded-md border border-border bg-muted/50">
         {text || <span className="text-muted-foreground">No text content extracted.</span>}
       </div>
     </div>

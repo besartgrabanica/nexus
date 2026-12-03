@@ -17,7 +17,7 @@ export function MarkdownPreview({ documentId, versionId }: { documentId: string;
   }, [documentId, versionId])
 
   if (error) return <div className="p-6 text-sm text-destructive">Could not load preview.</div>
-  if (text === null) return <div className="p-6 text-sm text-muted-foreground">Loading preview…</div>
+  if (text === null) return <div className="empty-state">Loading preview…</div>
 
   return (
     <div className={cn('markdown-preview p-6 overflow-auto max-h-[480px]', MARKDOWN_CONTENT_CLASSES)}>

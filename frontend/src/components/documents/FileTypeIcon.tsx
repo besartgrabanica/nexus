@@ -15,11 +15,11 @@ const BADGE_BY_KIND: Partial<Record<PreviewKind, { letter: string; className: st
 }
 
 const ICON_BY_KIND: Partial<Record<PreviewKind, { Icon: typeof File; className: string }>> = {
-  pdf: { Icon: FileText, className: 'text-red-600' },
-  xml: { Icon: FileCode, className: 'text-purple-600' },
-  markdown: { Icon: FileText, className: 'text-foreground' },
+  pdf: { Icon: FileText, className: 'text-red-600 dark:text-red-400' },
+  xml: { Icon: FileCode, className: 'text-purple-600 dark:text-purple-400' },
+  markdown: { Icon: FileText, className: 'text-primary' },
   text: { Icon: FileText, className: 'text-muted-foreground' },
-  image: { Icon: FileImage, className: 'text-amber-600' },
+  image: { Icon: FileImage, className: 'text-amber-600 dark:text-amber-400' },
 }
 
 /** File-type "logo" shown in document lists. Word/Excel get square Microsoft

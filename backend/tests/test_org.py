@@ -100,7 +100,7 @@ def test_grant_admin_cannot_exceed_own_scope(client, db):
     dept_b = Department(name="ScopeB")
     db.add_all([dept_a, dept_b])
     db.flush()
-    db.add(Grant(user_id=scoped_admin.id, role=GrantRole.admin, department_id=dept_a.id))
+    db.add(Grant(user_id=scoped_admin.id, role=GrantRole.manager, department_id=dept_a.id))
     db.commit()
 
     # Admin of dept_a tries to grant access in dept_b — must fail.

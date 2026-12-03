@@ -1,6 +1,7 @@
+import { PageHeader } from '@/components/layout/PageHeader'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { RotateCcw } from 'lucide-react'
+import { RotateCcw, Trash2 } from 'lucide-react'
 import api from '@/lib/api'
 import { Card } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
@@ -26,35 +27,44 @@ export function RecycleBinPage() {
   })
 
   return (
-    <div className="p-6 max-w-5xl">
-      <h1 className="text-xl font-bold mb-6">Recycle bin</h1>
+    <div>
+      <PageHeader title="Recycle bin" />
+      <p className="page-lead">
+        Deleted documents stay here until their purge date and can be restored until then.
+      </p>
 
       <Card>
         {isLoading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">Loading…</div>
+          <div className="empty-state">Loading…</div>
         ) : documents.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">Recycle bin is empty.</div>
+          <div className="empty-state">
+            <Trash2 className="w-8 h-8 mx-auto mb-2 opacity-60" aria-hidden />
+            Recycle bin is empty.
+          </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="text-left text-xs text-muted-foreground border-b border-border">
+          <div className="table-responsive">
+          <table className="data-table">
+            <thead>
               <tr>
-                <th className="px-5 py-3 font-medium">Title</th>
-                <th className="px-5 py-3 font-medium">Deleted by</th>
-                <th className="px-5 py-3 font-medium">Purge date</th>
-                <th className="px-5 py-3 font-medium" />
+                <th>Title</th>
+                <th>Deleted by</th>
+                <th>Purge date</th>
+                <th className="text-right">
+                  <span className="sr-only">Actions</span>
+                </th>
               </tr>
             </thead>
             <tbody>
               {documents.map((doc) => (
-                <tr key={doc.id} className="border-b border-border last:border-0">
-                  <td className="px-5 py-3">
-                    <Link to={`/documents/${doc.id}`} className="font-medium hover:text-primary">
+                <tr key={doc.id}>
+                  <td>
+                    <Link to={`/documents/${doc.id}`} className="font-semibold text-heading hover:text-primary hover:underline">
                       {doc.title}
                     </Link>
                   </td>
-                  <td className="px-5 py-3 text-muted-foreground">{doc.deleted_by ?? '—'}</td>
-                  <td className="px-5 py-3 text-muted-foreground">{doc.purge_after ? formatDateTime(doc.purge_after) : '—'}</td>
-                  <td className="px-5 py-3">
+                  <td className="text-muted-foreground">{doc.deleted_by ?? '—'}</td>
+                  <td className="text-muted-foreground whitespace-nowrap">{doc.purge_after ? formatDateTime(doc.purge_after) : '—'}</td>
+                  <td className="text-right whitespace-nowrap">
                     <Button
                       size="sm"
                       variant="outline"
@@ -68,6 +78,7 @@ export function RecycleBinPage() {
               ))}
             </tbody>
           </table>
+          </div>
         )}
       </Card>
     </div>

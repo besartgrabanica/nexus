@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     Column,
     Computed,
@@ -13,8 +14,9 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, TSVECTOR, UUID
 from sqlalchemy.orm import relationship
 
 from app.database import Base
@@ -57,8 +59,15 @@ class WikiPage(Base):
         UUID(as_uuid=True), ForeignKey("divisions.id", ondelete="RESTRICT"), nullable=True, index=True
     )
 
+    # Cuts off everything inherited from above: only grants placed on this
+    # item itself (or, for a folder/page, on something inside it) apply.
+    restricted = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    # Free-text labels: lower-cased, trimmed, at most 20 of at most 50 chars
+    # (enforced by the API schema). Set outside the revision history.
+    labels = Column(ARRAY(String), nullable=False, default=list, server_default=text("'{}'"))
     revision_number = Column(Integer, nullable=False, default=1)
     created_by = Column(String, nullable=False)
+    created_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     updated_by = Column(String, nullable=False)
     created_at = Column(DateTime(timezone=True), default=_now)
     # Deliberately no onupdate= here: the indexing background task writes
@@ -165,3 +174,79 @@ class WikiPageChunk(Base):
     created_at = Column(DateTime(timezone=True), default=_now)
 
     page = relationship("WikiPage", back_populates="chunks")
+
+
+class WikiPageComment(Base):
+    """A comment on a page, or (parent_comment_id set) a reply to one — one
+    level deep only. Deleting is soft so the replies under a removed comment
+    keep their place. resolved_* is only meaningful on a top-level comment:
+    it is the whole thread that is resolved or reopened."""
+
+    __tablename__ = "wiki_page_comments"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    page_id = Column(UUID(as_uuid=True), ForeignKey("wiki_pages.id", ondelete="CASCADE"), nullable=False, index=True)
+    parent_comment_id = Column(
+        UUID(as_uuid=True), ForeignKey("wiki_page_comments.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    author_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Kept on the row so a comment still shows who wrote it after the
+    # account is gone.
+    author_name = Column(String, nullable=False)
+    body = Column(Text, nullable=False)
+    # A short quote of the passage the comment refers to. Plain text, never
+    # interpreted.
+    anchor_text = Column(String(500), nullable=True)
+
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_by = Column(String, nullable=True)
+
+    created_at = Column(DateTime(timezone=True), default=_now)
+    edited_at = Column(DateTime(timezone=True), nullable=True)
+    deleted_at = Column(DateTime(timezone=True), nullable=True)
+    deleted_by = Column(String, nullable=True)
+
+
+class WikiTemplate(Base):
+    """A reusable page body. No unit column set = tool-wide (managed by
+    Administrators); otherwise it belongs to that one unit (managed by its
+    Managers)."""
+
+    __tablename__ = "wiki_templates"
+    __table_args__ = (
+        CheckConstraint(
+            "(department_id IS NOT NULL)::int + (project_id IS NOT NULL)::int + (division_id IS NOT NULL)::int <= 1",
+            name="ck_wiki_template_at_most_one_scope",
+        ),
+    )
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(200), nullable=False)
+    description = Column(String(500), nullable=False, default="", server_default="")
+    content = Column(Text, nullable=False, default="", server_default="")
+    department_id = Column(UUID(as_uuid=True), ForeignKey("departments.id", ondelete="CASCADE"), nullable=True, index=True)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True)
+    division_id = Column(UUID(as_uuid=True), ForeignKey("divisions.id", ondelete="CASCADE"), nullable=True, index=True)
+    created_by = Column(String, nullable=False)
+    updated_by = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_now)
+    updated_at = Column(DateTime(timezone=True), default=_now)
+
+    @property
+    def is_global(self) -> bool:
+        return self.department_id is None and self.project_id is None and self.division_id is None
+
+
+class WikiPageWatch(Base):
+    """One user watching one page (optionally everything beneath it too).
+    Being listed here never gives access: whether the watcher can still read
+    the page is checked each time something is about to be sent."""
+
+    __tablename__ = "wiki_page_watches"
+    __table_args__ = (UniqueConstraint("user_id", "page_id", name="uq_wiki_page_watch_user_page"),)
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    page_id = Column(UUID(as_uuid=True), ForeignKey("wiki_pages.id", ondelete="CASCADE"), nullable=False, index=True)
+    include_subpages = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    created_at = Column(DateTime(timezone=True), default=_now)

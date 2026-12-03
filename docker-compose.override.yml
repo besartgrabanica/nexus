@@ -10,7 +10,9 @@ services:
     volumes:
       - ./backend:/app
       - nexus_storage:/var/nexus/storage
-    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    ports:
+      - "8000:8000"
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --proxy-headers --forwarded-allow-ips='*'"
 
   frontend:
     build:
@@ -27,3 +29,12 @@ services:
   collabora:
     ports:
       - "9980:9980"
+
+  # Development talks to the Vite server on :3000 and the API on :8000
+  # directly, so the HTTPS proxy and the nightly backup stay off unless
+  # asked for: docker compose --profile production up
+  proxy:
+    profiles: ["production"]
+
+  backup:
+    profiles: ["production"]

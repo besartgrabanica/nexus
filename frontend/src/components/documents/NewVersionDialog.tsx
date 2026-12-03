@@ -61,7 +61,7 @@ export function NewVersionDialog({
           onChange={(e) => setChangelogNote(e.target.value)}
           rows={3}
         />
-        <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required className="text-sm w-full" />
+        <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} required className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-solid file:border-border file:bg-card file:px-3 file:py-1 file:text-sm file:font-medium file:text-foreground hover:file:bg-accent file:cursor-pointer" />
         <Button type="submit" className="w-full" loading={mutation.isPending} disabled={!file}>
           Upload new version
         </Button>

@@ -73,7 +73,7 @@ def ai_query(
         .join(DocumentVersion, Document.current_version_id == DocumentVersion.id)
         .filter(Document.deleted_at.is_(None))
     )
-    accessible_query = filter_documents_by_access(accessible_query, principal, db, GrantRole.viewer)
+    accessible_query = filter_documents_by_access(accessible_query, principal, db, GrantRole.reader)
 
     if payload.scope is not None:
         # Intersects with (never escalates beyond) what filter_documents_by_access
@@ -90,7 +90,7 @@ def ai_query(
     accessible_page_ids: set = set()
     if not principal.is_service:
         pages_query = db.query(WikiPage.id).filter(WikiPage.deleted_at.is_(None))
-        pages_query = filter_wiki_pages_by_access(pages_query, principal, db, GrantRole.viewer)
+        pages_query = filter_wiki_pages_by_access(pages_query, principal, db, GrantRole.reader)
         if payload.scope is not None:
             pages_query = pages_query.filter(_WIKI_SCOPE_COLUMNS[payload.scope.type] == payload.scope.id)
         accessible_page_ids = {row[0] for row in pages_query.all()}

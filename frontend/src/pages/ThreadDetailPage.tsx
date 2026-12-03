@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, FileText, Pencil, Plus, Send, Trash2, UserPlus, Users } from 'lucide-react'
+import { FileText, MessageSquare, MessagesSquare, Pencil, Plus, Send, Trash2, UserPlus, Users } from 'lucide-react'
 import api from '@/lib/api'
 import { useThread, useThreadMessages } from '@/hooks/useThreads'
 import { useDocuments } from '@/hooks/useDocuments'
@@ -9,6 +9,7 @@ import { useTeams } from '@/hooks/useTeams'
 import { useAuthStore } from '@/store/auth'
 import { MentionTextarea } from '@/components/shared/MentionTextarea'
 import { UserPicker } from '@/components/shared/UserPicker'
+import { PageHeader } from '@/components/layout/PageHeader'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Button } from '@/components/ui/Button'
 import { Input, Select, Textarea } from '@/components/ui/Input'
@@ -117,31 +118,28 @@ export function ThreadDetailPage() {
     onError: () => toast('Could not send message.', 'destructive'),
   })
 
-  if (isLoading || !thread) return <div className="p-6 text-sm text-muted-foreground">Loading…</div>
+  if (isLoading || !thread)
+    return (
+      <div className="text-muted-foreground">
+        <PageHeader title="Thread" parents={[{ label: 'Threads', to: '/threads' }]} />
+        Loading…
+      </div>
+    )
 
-  const canManage = Boolean(currentUser?.is_superadmin || (currentUser && thread.created_by === currentUser.id))
+  const canManage = Boolean(currentUser && thread.created_by === currentUser.id)
   const attachedDocumentIds = new Set(thread.documents.map((d) => d.document_id))
   const availableDocuments = documents.filter((d) => !attachedDocumentIds.has(d.id))
   const orderedMessages = [...messages].reverse()
 
   return (
-    <div className="p-6 max-w-5xl">
-      <button
-        onClick={() => navigate('/threads')}
-        className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground mb-4"
-      >
-        <ArrowLeft className="w-4 h-4" /> Back to threads
-      </button>
-
-      <Card className="mb-4">
-        <CardHeader>
-          <div>
-            <CardTitle className="text-base">{thread.title}</CardTitle>
-            {thread.description && <div className="text-sm text-muted-foreground mt-1">{thread.description}</div>}
-          </div>
-          {canManage && (
+    <div>
+      <PageHeader
+        title={thread.title}
+        documentTitle={thread.title}
+        parents={[{ label: 'Threads', to: '/threads' }]}
+        actions={
+          canManage && (
             <Button
-              size="sm"
               variant="outline"
               onClick={() => {
                 setEditTitle(thread.title)
@@ -151,13 +149,22 @@ export function ThreadDetailPage() {
             >
               <Pencil className="w-3.5 h-3.5" /> Edit
             </Button>
-          )}
+          )
+        }
+      />
+
+      <Card className="mb-4">
+        <CardHeader>
+          <CardTitle>
+            <MessageSquare className="w-4 h-4 text-muted-foreground" /> About this thread
+          </CardTitle>
         </CardHeader>
 
         <CardContent className="space-y-4">
+          {thread.description && <p className="whitespace-pre-line">{thread.description}</p>}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <div className="text-xs font-bold uppercase text-muted-foreground">Documents</div>
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Documents</div>
               {canManage && (
                 <button
                   onClick={() => setAddDocOpen(true)}
@@ -171,18 +178,20 @@ export function ThreadDetailPage() {
               {thread.documents.map((td) => (
                 <div
                   key={td.id}
-                  className="flex items-center justify-between px-3 py-1.5 rounded-md border border-border text-sm"
+                  className="flex items-center justify-between gap-3 px-3 py-1.5 rounded-md border border-border text-sm"
                 >
                   <button
                     onClick={() => navigate(`/documents/${td.document_id}`)}
-                    className="flex items-center gap-1.5 hover:underline"
+                    className="flex items-center gap-1.5 min-w-0 text-left font-medium text-heading hover:underline"
                   >
                     <FileText className="w-3.5 h-3.5 text-muted-foreground" /> {td.document_title ?? td.document_id}
                   </button>
                   {canManage && (
                     <button
                       onClick={() => removeDocumentMutation.mutate(td.id)}
-                      className="text-muted-foreground hover:text-destructive"
+                      className="shrink-0 p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                      title="Remove document"
+                      aria-label="Remove document"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -194,7 +203,7 @@ export function ThreadDetailPage() {
 
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <div className="text-xs font-bold uppercase text-muted-foreground flex items-center gap-1">
+              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1">
                 <Users className="w-3 h-3" /> Participants
               </div>
               <button
@@ -208,7 +217,7 @@ export function ThreadDetailPage() {
               {thread.participants.map((p) => (
                 <span
                   key={p.id}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-accent text-xs"
+                  className="tag-chip inline-flex items-center gap-1"
                   title={p.added_reason === 'auto_mention' ? 'Added automatically via a mention' : 'Invited'}
                 >
                   {p.team_id ? `${p.team_name ?? p.team_id} (team)` : (p.user_email ?? p.user_id)}
@@ -226,26 +235,23 @@ export function ThreadDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Messages</CardTitle>
+          <CardTitle>
+            <MessagesSquare className="w-4 h-4 text-muted-foreground" /> Messages
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-3 max-h-96 overflow-auto">
-            {orderedMessages.length === 0 && <div className="text-sm text-muted-foreground">No messages yet.</div>}
+            {orderedMessages.length === 0 && <div className="text-muted-foreground">No messages yet.</div>}
             {orderedMessages.map((message) => (
               <div
                 key={message.id}
                 className={cn(
-                  'max-w-[80%] rounded-lg px-3 py-2 text-sm',
-                  message.author_id === currentUser?.id ? 'ml-auto bg-primary text-white' : 'bg-accent',
+                  'w-fit max-w-[85%] rounded-[10px] px-3 py-2 text-sm text-foreground',
+                  message.author_id === currentUser?.id ? 'ml-auto bg-primary-light' : 'bg-muted',
                 )}
               >
                 <div className="whitespace-pre-wrap">{message.body}</div>
-                <div
-                  className={cn(
-                    'text-[0.68rem] mt-1',
-                    message.author_id === currentUser?.id ? 'text-white/70' : 'text-muted-foreground',
-                  )}
-                >
+                <div className="text-[0.68rem] mt-1 text-muted-foreground">
                   {formatDateTime(message.created_at)}
                 </div>
               </div>
@@ -266,6 +272,8 @@ export function ThreadDetailPage() {
               onClick={() => postMessageMutation.mutate()}
               loading={postMessageMutation.isPending}
               disabled={!messageBody.trim()}
+              title="Send"
+              aria-label="Send"
             >
               <Send className="w-3.5 h-3.5" />
             </Button>
@@ -319,11 +327,11 @@ export function ThreadDetailPage() {
       <Dialog open={addParticipantOpen} onClose={() => setAddParticipantOpen(false)} title="Invite to thread">
         <div className="space-y-4">
           <div>
-            <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Person</div>
+            <div className="form-label">Person</div>
             <UserPicker onSelect={(user) => addUserParticipantMutation.mutate(user.id)} placeholder="Search by name or email…" />
           </div>
           <div>
-            <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Team</div>
+            <div className="form-label">Team</div>
             <form
               onSubmit={(e) => {
                 e.preventDefault()

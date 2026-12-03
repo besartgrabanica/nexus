@@ -26,14 +26,17 @@ an audit log, and expiring external share links.
 
 - **Backend**: FastAPI + SQLAlchemy + Alembic + PostgreSQL 16, UUID primary keys.
 - **Frontend**: React + Vite + TypeScript + Tailwind, talking to the backend over `/api`.
-- **Deployment**: Docker Compose — `db`, `backend`, `frontend`, and `collabora` containers.
+- **Deployment**: Docker Compose — `db`, `backend`, `frontend`, `collabora`, plus
+  `proxy` (HTTPS front door) and `backup` (nightly backups) in production.
 - **Two auth systems, side by side**:
   1. Human users — JWT access/refresh tokens, invitation-only signup (no open
-     self-registration), password reset via single-use token.
+     self-registration), password reset via single-use token. Optionally signed in
+     through the company identity provider instead of a password (see
+     "Single sign-on").
   2. Service API keys — one static, hashed key per consuming app, sent as
      `Authorization: Bearer <key>`, issued/revoked via `/admin/api-keys` which is
      protected by a **separate root key** (`NEXUS_ROOT_ADMIN_KEY`) — not even a
-     Superadmin's JWT works there.
+     Administrator's JWT works there.
   3. Two more auth paths exist for narrow, non-Principal-based use cases: WOPI access
      tokens (server-to-server, Collabora ↔ backend only, see "Editing" below) and
      share-link tokens (fully unauthenticated by design, see "External share links").
@@ -88,6 +91,12 @@ export DATABASE_URL=postgresql://nexus_user:nexus_pass@localhost:55432/nexus_tes
 |---|---|
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Postgres credentials — must match `backend/.env`'s `DATABASE_URL` |
 | `COLLABORA_WOPI_HOST_REGEX` | Collabora's own allowlist of trusted WOPI hosts — set to this deployment's public origin (same value as `backend/.env`'s `FRONTEND_URL`) |
+| `NEXUS_DOMAIN` | Hostname the HTTPS proxy serves (default `localhost`) |
+| `NEXUS_TLS` | Certificate source: `internal`, an email address (Let's Encrypt), or two `/certs/...` file paths — see "HTTPS" |
+| `NEXUS_TLS_CERT_DIR`, `NEXUS_HTTP_PORT`, `NEXUS_HTTPS_PORT` | Optional: host directory with your own certificate files; host ports (default 80/443) |
+| `NEXUS_BACKUP_DIR` | Host directory backups are written to (default `/var/nexus/backups`) |
+| `BACKUP_TIME`, `BACKUP_RETENTION_DAYS`, `TZ` | Daily backup time (default `02:30`), days kept (default 14), timezone for the schedule |
+| `BACKUP_PING_URL` | Optional monitoring URL pinged after each backup (`/fail` appended on failure) |
 
 **`backend/.env`** (read by the app):
 
@@ -100,21 +109,34 @@ export DATABASE_URL=postgresql://nexus_user:nexus_pass@localhost:55432/nexus_tes
 | `STORAGE_ROOT` | Filesystem root for document files (default `/var/nexus/storage`) |
 | `MAX_UPLOAD_SIZE_MB` | Per-file upload cap |
 | `NEXUS_ROOT_ADMIN_KEY` | **Required, separate from `SECRET_KEY`.** Only key that can call `/admin/api-keys` |
-| `NEXUS_BOOTSTRAP_ADMIN_EMAIL` / `_PASSWORD` / `_NAME` | Idempotently seeds one Superadmin on first startup — signup is invitation-only, so this is the only way to get the first account on a fresh instance. Leave blank to skip. |
+| `NEXUS_BOOTSTRAP_ADMIN_EMAIL` / `_PASSWORD` / `_NAME` | Idempotently seeds one Administrator on first startup — signup is invitation-only, so this is the only way to get the first account on a fresh instance. Leave blank to skip. |
 | `SMTP_*` | Invitation/reset/approval/subscription emails. Leave `SMTP_HOST` blank for dry-run mode (logged, not sent) |
 | `FRONTEND_URL` | Used to build invite/reset links, and the Collabora WOPISrc/iframe URL |
 | `WOPI_TOKEN_TTL_MINUTES` | TTL for the short-lived, single-document-scoped token embedded in the Collabora editor iframe's URL (default 480) |
+| `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET`, `OIDC_SCOPES`, `OIDC_PROVIDER_NAME` | Single sign-on — see "Single sign-on". Off while issuer/client id are blank |
+| `OIDC_AUTO_PROVISION`, `OIDC_ALLOWED_EMAIL_DOMAINS` | Whether a first SSO sign-in may create an account; optional email-domain allowlist |
+| `PASSWORD_LOGIN_ENABLED` | `false` = SSO required for everyone except Administrators (default `true`) |
 
 Business-tunable values that change more often than deploy-time config live in
-`PlatformSettings` instead of env vars (`PUT /admin/platform-settings`, Superadmin-only):
+`PlatformSettings` instead of env vars (`PUT /admin/platform-settings`, Administrator-only):
 `recycle_bin_retention_days`, `share_link_default_expiry_days`, `share_link_max_expiry_days`.
 
 ## Running the full stack via Docker
 
 ```bash
-mkdir -p /var/nexus/storage           # the bind-mount source must pre-exist
-docker compose up -d --build
+mkdir -p /var/nexus/storage /var/nexus/backups   # bind-mount sources must pre-exist
+# Root .env: set NEXUS_DOMAIN, NEXUS_TLS and COLLABORA_WOPI_HOST_REGEX=https://<NEXUS_DOMAIN>
+# backend/.env: set FRONTEND_URL=https://<NEXUS_DOMAIN>
+docker compose -f docker-compose.yml up -d --build
 ```
+
+Pass `-f docker-compose.yml` explicitly on the server. A bare `docker compose up`
+also applies `docker-compose.override.yml`, which is the *development* setup: hot
+reload, directly published ports, and no HTTPS proxy or backups.
+
+Nexus is then served at `https://<NEXUS_DOMAIN>`. Only the proxy publishes ports
+(80 and 443); the backend and frontend containers are not reachable directly, so
+consuming services call the API at `https://<NEXUS_DOMAIN>/api/...` too.
 
 Log in with your `NEXUS_BOOTSTRAP_ADMIN_EMAIL`/`_PASSWORD`, **rotate that password
 immediately**, then use the Users page (or `POST /api/invitations`) to invite everyone
@@ -145,18 +167,41 @@ blast radius of a leaked key.
   default-link to a seeded "Operations" department).
 - **Division** belongs to exactly one of {a Department, a Project}.
 - Documents attach to exactly one scope node: a Department, a Project, or a Division.
-- Roles (a **Grant** = one user + one role + one scope node): `viewer` (read+download),
-  `uploader` (+ create new docs/versions), `editor` (full read/write on existing docs),
-  `admin` (+ manages grants/users within their own scope, no privilege escalation).
-  `Superadmin` is a separate global flag on the user, not a scoped grant.
+- **Roles inside a unit** (a **Grant** = one user or team + one role + one scope node):
+
+  | Role | Can do in that unit |
+  |---|---|
+  | `reader` | See, read and download |
+  | `author` | + add files and wiki pages, and change or remove the ones they added |
+  | `editor` | + change, move and remove anyone's |
+  | `manager` | + decide who has access, share documents, change status, configure the unit |
+
+  An Author's hold on what they added is the Editor's abilities on those items only —
+  not ownership: sharing and status stay with Managers. The names used before
+  (`viewer`, `uploader`, `admin`) are still accepted on input.
+- **Tool-wide roles** (`users.platform_role`, independent of any unit):
+
+  | Role | Can do |
+  |---|---|
+  | `member` | Nothing by itself — only what unit roles give |
+  | `auditor` | Read everything, including each document's audit trail and the access log; change nothing, except place or lift a legal hold |
+  | `administrator` | Manage users, departments, projects, divisions, teams, grants, settings — **but not read content** |
+
+  An Administrator has no access to documents, wiki pages, threads or AI answers unless
+  a unit gives them a role like anyone else. They *can* give themselves such a role
+  (someone has to be able to appoint a unit's first Manager) — which is why every
+  change to access is written to the **access log** (`GET /api/access-log`,
+  Administration → Access log), visible to Administrators and Auditors, with
+  self-granted access flagged. The last active Administrator cannot be demoted or
+  deactivated.
 - **Department↔Project linkage is filing/organizational metadata only — it is never a
   permission path**, in either direction. Don't "fix" this as a bug: a grant on a
   Department never reaches a Project linked to it, and vice versa.
 - A Division inherits only from its own single direct parent.
 - **The most specific applicable grant always wins, even if it's lower than what would
-  otherwise be inherited** — a Viewer grant placed directly on a Division deliberately
+  otherwise be inherited** — a Reader grant placed directly on a Division deliberately
   overrides an inherited Editor from its parent Department. This is intentional, not a
-  bug: it lets an Admin lock down one sensitive division even for people with broad
+  bug: it lets a Manager lock down one sensitive division even for people with broad
   department access.
 
 See `backend/app/core/permissions.py` for the reference implementation and
@@ -241,11 +286,11 @@ upload time, since a field may be added after documents already exist.
 - `retention_policies` (per Department/Project, or global) can auto-transition
   documents: `retire_after_days` → `status=archived`, then `delete_after_days` → the
   recycle bin. Run via `python -m app.scripts.apply_retention_policies` on a schedule.
-- **Legal hold** (`POST/DELETE /api/documents/{id}/legal-hold`, Superadmin-only) is the
-  **one place in the entire system where the normal "Superadmin/service key always
-  bypasses checks" rule does not apply** — a document under legal hold cannot be
-  deleted or purged by anyone, including a Superadmin, until the hold is cleared. See
-  `backend/tests/test_retention.py::test_legal_hold_blocks_delete_even_for_superadmin`.
+- **Legal hold** (`POST/DELETE /api/documents/{id}/legal-hold`, Administrators and
+  Auditors only) is the **one control no role or service key overrides** — a document
+  under legal hold cannot be deleted or purged by anyone, including its unit's Manager,
+  until the hold is cleared. See
+  `backend/tests/test_retention.py::test_legal_hold_blocks_delete_even_for_manager`.
 
 ## Approval workflow
 
@@ -267,7 +312,7 @@ notification delivery never blocks the triggering request.
 
 ## Audit log
 
-`GET /api/documents/{id}/audit` (editor+, not viewer — entries carry `ip_address`/
+`GET /api/documents/{id}/audit` (Editor and up, or an Auditor; not Reader — entries carry `ip_address`/
 `user_agent`, which is personal data) records every view/download/preview/version
 upload/status change/checkout/approval/share-link access, with the correct actor
 attribution for all three caller types (human user, service key, or share link).
@@ -294,14 +339,66 @@ Security properties worth knowing about before relying on this:
   treat a leaked share-link URL as a security incident requiring immediate revocation
   (`DELETE /api/documents/{id}/share-links/{link_id}`) — don't rely on expiry alone.
 
+## Access to folders, files and pages
+
+One rule for the whole tree (`backend/app/core/permissions.py`, `_climb`): to decide
+what someone may do with a folder, a document or a wiki page, start at the item and
+walk up through its parents to the unit it lives in, adding up every grant that names
+the person or one of their teams.
+
+- **Grants on an item add.** A grant placed on a folder, document or page
+  (`/api/access/{folder|document|page}/{id}/grants`) gives that role there and on
+  everything beneath it, on top of whatever comes from the unit. It never lowers what
+  someone already has. Document grants are the existing direct shares.
+- **Restricting an item takes away.** `PUT /api/access/{kind}/{id}/restricted` cuts off
+  everything that would have come from above: only the people listed on the item (or on
+  something inside it) get in — the unit's own Managers included. Whoever restricts an
+  item they manage is added to its list so they don't lock themselves out.
+  Administrators can still edit the list (not open the content); Auditors still read it.
+- **Download is its own right.** Every grant carries `can_download`. Without it a
+  person can read and — with the role — edit, but `…/download` and the raw preview
+  return 403 (`download_not_allowed`). They get server-rendered page images stamped
+  with their name and the time instead (`…/protected-preview`), and the online editor
+  hides export/print/copy and watermarks the document. This deters copying and makes
+  a leaked screenshot traceable; it cannot stop someone photographing a screen.
+  Office files are converted with LibreOffice if it is installed next to the backend,
+  otherwise through Collabora (`COLLABORA_INTERNAL_URL`).
+- **Nothing above a shared item is revealed.** Someone given one folder or page deep
+  inside a unit sees it under "Shared with me" (`GET /api/access/shared-with-me`);
+  breadcrumbs stop at the first parent they can't read, and lists, search, Ask AI and
+  watch notifications all go through the same filter.
+- Every change — grants, restriction, links — is written to the access log.
+- **Administrators find items by name only.** `GET /api/access/directory` (unit, folder
+  or page → what is directly inside) backs the "Item access" screen, so an
+  Administrator can reach any folder, file or page's access list without being able
+  to open it.
+
+### One file in several folders
+
+A document has one home (its unit and folder), which is what ownership, retention and
+legal hold follow. A Manager of the document can **link** it into other folders or
+other units' top level (`POST /api/documents/{id}/links`): nothing is copied, every
+place shows the same versions, comments and audit trail. People in the destination get
+the role they hold there, capped by the link's `max_role` (at most Editor) and its
+`can_download`. Removing the link ends that access at once; an Editor of the
+destination folder can remove it from their folder. Deleting the document at home
+removes it everywhere.
+
+Files are stored by content: `STORAGE_ROOT/blobs/<aa>/<bb>/<sha256><.ext>`. The same
+bytes uploaded twice — by anyone, anywhere — are kept once, and a stored file is
+removed only when the last version using it is purged. Files uploaded before this
+change stay where they were (`STORAGE_ROOT/<document id>/…`) and keep working.
+`POST /api/documents/check-duplicate` lets the upload dialog offer "link to the
+existing file" when the uploader can already see an identical one.
+
 ## Wiki
 
 Wiki pages are markdown stored in the database (`wiki_pages`), not file blobs. Each
 page is filed under exactly one scope node (department / project / division) — the
 same "spaces" documents use — and can be nested under a parent page in that space.
 
-- **Permissions**: Viewer on the scope reads; **Editor** is required for every write
-  (create, edit, move, delete, restore). Uploader is not enough to create a page.
+- **Permissions**: Reader on the scope reads; **Author** can create pages and edit,
+  move, delete and restore the ones they created; **Editor** can do that to any page.
   Pages have no per-page owner or direct share — access is purely scope-based, with
   the same inheritance rules as everything else. Human users only: service API keys
   are rejected on `/api/wiki/*`.
@@ -321,23 +418,148 @@ same "spaces" documents use — and can be nested under a parent page in that sp
   access-before-retrieval rule. `python -m app.scripts.backfill_embeddings` covers
   wiki pages too — run it after switching embedding provider.
 
+- **Comments** (`wiki_page_comments`): one level of threading (a comment and its
+  replies) under `/api/wiki/pages/{id}/comments`. Anyone who can read a page can
+  comment; authors edit their own; the author or an Editor of the page deletes
+  (soft — replies stay) and resolves/reopens a thread. Auditors read comments but
+  don't write them unless a unit has made them at least an Author.
+- **Labels**: free-text, lower-cased, up to 20 per page (`PUT .../pages/{id}/labels`,
+  by whoever can edit the page). `GET /api/wiki/labels` counts only pages the caller
+  can read; `GET /api/wiki/pages?label=` filters; search also matches an exact label.
+- **Templates** (`wiki_templates`): reusable page bodies — tool-wide (managed by
+  Administrators) or per unit (managed by its Managers). `POST /api/wiki/pages`
+  takes a `template_id`, used when `content` is empty. Three tool-wide templates
+  are seeded by the migration.
+- **Watching** (`wiki_page_watches`): `PUT/DELETE/GET .../pages/{id}/watch`,
+  optionally including sub-pages; `GET /api/wiki/watches` lists your own. New
+  revisions, new sub-pages and comments are mailed to watchers the same way
+  document/folder subscriptions are — only to those who can still read the page at
+  that moment, never to whoever made the change.
+- **PDF export**: `GET .../pages/{id}/export.pdf` (reportlab, A4). It hands out a
+  copy, so it needs the download right, like downloading a file does.
+- **Embedded files**: `![[document:<id>]]` (current version) or
+  `![[document:<id>@<version>]]` (pinned) in the markdown embeds a Nexus file by
+  reference. Embeds are recorded in `wiki_page_links` like links
+  (`GET /api/documents/{id}/wiki-pages` lists the pages using a file), and embedding
+  never grants access: `POST /api/wiki/embeds/resolve` answers per caller, and
+  "no access", "deleted" and "doesn't exist" look the same.
+- **Child pages**: `GET .../pages/{id}/children` — readable direct sub-pages in order.
+
 The editor is a markdown source editor with a formatting toolbar and live preview;
 unsaved work is kept as a draft in the browser's local storage.
 
+### Writing pages
+
+Pages are stored as markdown; the editor adds a toolbar, an Insert menu and a live
+preview. Three lines are filled in when the page is shown (and become plain lists in
+the PDF export), always from what the reader is allowed to see:
+
+- `{{toc}}` — table of contents from the headings
+- `{{children}}` — the page's sub-pages
+- `{{files:<folder id>}}` — the documents in a folder
+
+`![[document:<id>]]` shows a file inside the page (add `@<version number>` to keep one
+version). Embedding never gives access: readers without access to the file see a
+neutral placeholder, readers without the download right see the watermarked preview.
+
+## HTTPS
+
+The `proxy` service (Caddy) terminates TLS, redirects HTTP to HTTPS, sends HSTS, and
+forwards to the frontend container. TLS 1.2 and 1.3 only. Choose the certificate
+source with `NEXUS_TLS` in the root `.env`:
+
+| `NEXUS_TLS` | Use when | Notes |
+|---|---|---|
+| `internal` (default) | Internal host, no certificate yet | Caddy issues from its own local CA. Traffic is encrypted, but browsers warn until that CA is trusted on staff machines. Export it with `docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt .` |
+| `you@example.com` | `NEXUS_DOMAIN` has public DNS and ports 80/443 are reachable from the internet | Free Let's Encrypt certificate, renewed automatically |
+| `/certs/fullchain.pem /certs/privkey.pem` | You have a certificate from the company CA or a commercial one | Put the two files in `deploy/caddy/certs/` (or point `NEXUS_TLS_CERT_DIR` at their directory). Renewal is yours; `docker compose restart proxy` after replacing them |
+
+Whatever the source, set `backend/.env`'s `FRONTEND_URL` and the root `.env`'s
+`COLLABORA_WOPI_HOST_REGEX` to `https://<NEXUS_DOMAIN>`. Keep the `caddy_data` volume:
+it holds the issued certificates and the local CA.
+
+## Single sign-on
+
+Optional OpenID Connect sign-in, for any standards-compliant provider (Microsoft
+Entra ID, Google Workspace, Keycloak, Okta, ...).
+
+1. At the provider, register a confidential "web" client with the redirect URI
+   `https://<NEXUS_DOMAIN>/api/auth/sso/callback`.
+2. In `backend/.env`, set `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and
+   `OIDC_PROVIDER_NAME`, then restart the backend. The login page shows
+   "Sign in with <name>".
+
+How accounts are matched:
+
+- The first SSO sign-in links to the existing Nexus account with the same email
+  (case-insensitive) and records the provider's stable subject id on it. Later
+  sign-ins match on that id, not the email.
+- No matching account: sign-in is refused, unless `OIDC_AUTO_PROVISION=true`, in which
+  case an account is created with **no grants** — it sees nothing until an admin gives
+  it access. `OIDC_ALLOWED_EMAIL_DOMAINS` restricts who may sign in at all.
+- Deactivating a user in Nexus blocks SSO sign-in too. Nexus permissions are still
+  managed in Nexus; groups/roles from the provider are not mapped.
+- `PASSWORD_LOGIN_ENABLED=false` makes SSO mandatory. Administrators can still use a
+  password, so there is a way in if the provider is down — keep one such account.
+
+Microsoft Entra ID: use a single-tenant issuer
+(`https://login.microsoftonline.com/<tenant-id>/v2.0`); the `common` multi-tenant
+endpoint is not supported.
+
+## Backups
+
+The `backup` service takes one backup a day (`BACKUP_TIME`, default 02:30) into
+`NEXUS_BACKUP_DIR`, and one immediately on a fresh install. Each backup is a
+directory named by its UTC timestamp containing a `pg_dump` of the whole database
+(checked for readability before it is kept), a snapshot of the document files, and a
+`MANIFEST`. Unchanged files are hard-linked between snapshots, so every backup is
+complete on its own but only new files take extra space. Backups older than
+`BACKUP_RETENTION_DAYS` are removed, but the newest three are always kept.
+
+```bash
+docker compose exec backup nexus-backup list          # what exists
+docker compose exec backup nexus-backup now           # take one right away
+docker compose exec backup nexus-backup verify        # re-check the latest (or a named one)
+```
+
+**Restoring** replaces the whole database and copies the backed-up files back:
+
+```bash
+docker compose -f docker-compose.yml stop backend
+docker compose -f docker-compose.yml run --rm restore latest --yes    # or a backup name
+docker compose -f docker-compose.yml start backend
+```
+
+Without `--yes` it only explains what it would do. Files added after the chosen backup
+are left in place (the restored database just doesn't reference them).
+
+**Knowing when backups fail**: a failed run is logged, leaves the earlier backups
+untouched, and turns the container `unhealthy` (`docker compose ps`), as does a last
+success older than 26 hours. For an alert, set `BACKUP_PING_URL` to a
+dead-man's-switch monitor.
+
+**What this does not do**: copy backups off the server, or encrypt them. Point
+`NEXUS_BACKUP_DIR` at storage that survives the loss of this host (a mounted NAS or
+remote share), and rehearse a restore before relying on it.
+
 ## Production deployment checklist
 
-- Put TLS termination (nginx/Caddy) in front of the compose stack — Nexus itself
-  serves plain HTTP.
+- HTTPS: set `NEXUS_DOMAIN`/`NEXUS_TLS` (see "HTTPS") and make `FRONTEND_URL` and
+  `COLLABORA_WOPI_HOST_REGEX` the matching `https://` origin.
+- Start with `docker compose -f docker-compose.yml up -d`, never the bare command —
+  the override file is for development.
 - Rotate `SECRET_KEY` and `NEXUS_ROOT_ADMIN_KEY` to long random values; never reuse the
   `.env.example` placeholders.
-- `mkdir -p /var/nexus/storage` on the host before first `docker compose up` — the
-  bind-mounted volume requires the source path to pre-exist.
-- Set up a Postgres backup cadence (`pg_dump`) alongside a storage-directory backup —
-  the new tables (folders, audit_events, share_links, etc.) live in the same database,
-  so no separate backup process is needed for them.
+- `mkdir -p /var/nexus/storage /var/nexus/backups` on the host before first
+  `docker compose up` — the bind-mounted volumes require the source paths to pre-exist.
+- Backups run nightly out of the box (see "Backups"). Put `NEXUS_BACKUP_DIR` on
+  different storage than the data, set `BACKUP_PING_URL` or watch the container's
+  health, and do one trial restore.
 - Monitor disk space under `STORAGE_ROOT` — version files accumulate forever by design.
 - Set `COLLABORA_WOPI_HOST_REGEX` (root `.env`) to this deployment's real public
   origin — Collabora will reject WOPI requests from a host it doesn't recognize.
+- If single sign-on is on, keep at least one Administrator with a known password as the
+  break-glass account.
 - Confirm nginx is actually proxying `/browser/`, `/cool/` (with the WebSocket
   `Upgrade`/`Connection` headers — see `frontend/nginx.conf`), and `/wopi/` — Collabora
   editing silently fails to load without all three.
@@ -354,6 +576,6 @@ unsaved work is kept as a draft in the browser's local storage.
 
 **Not built yet, intentionally deferred**: an AI document-querying feature (ask
 questions over stored documents via an LLM, likely backed by a vector store for
-retrieval). The `platform_settings` table and the Superadmin-gated
+retrieval). The `platform_settings` table and the Administrator-gated
 `/admin/platform-settings` endpoint exist as a reserved landing spot for its config
 (e.g. which LLM model to use) — no behavior is built on top of them yet.

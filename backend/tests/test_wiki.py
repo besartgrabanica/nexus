@@ -79,11 +79,31 @@ def test_editor_can_create_and_read_page(client, db):
     assert fetched.json()["content"] == "# Welcome"
 
 
-@pytest.mark.parametrize("role", [GrantRole.viewer, GrantRole.uploader])
-def test_below_editor_cannot_write(client, db, role):
+def test_author_writes_own_pages_only(client, db):
+    department, editor = _space(db)
+    theirs = _create(client, auth_headers(editor), department, content="original").json()
+    author = _grant(db, department, GrantRole.author)
+    headers = auth_headers(author)
+
+    created = _create(client, headers, department, title="Mine", content="draft")
+    assert created.status_code == 200
+    mine = created.json()
+    assert mine["can_edit"] is True
+    assert _save(client, headers, mine, content="draft 2").status_code == 200
+    assert client.delete(f"/api/wiki/pages/{mine['id']}", headers=headers).status_code == 204
+    assert client.post(f"/api/wiki/pages/{mine['id']}/restore", headers=headers).status_code == 200
+
+    assert _save(client, headers, theirs, content="hacked").status_code == 403
+    assert client.delete(f"/api/wiki/pages/{theirs['id']}", headers=headers).status_code == 403
+    assert client.post(f"/api/wiki/pages/{theirs['id']}/move", json={}, headers=headers).status_code == 403
+    fetched = client.get(f"/api/wiki/pages/{theirs['id']}", headers=headers).json()
+    assert (fetched["can_edit"], fetched["content"]) == (False, "original")
+
+
+def test_reader_cannot_write(client, db):
     department, editor = _space(db)
     page = _create(client, auth_headers(editor), department, content="original").json()
-    reader = _grant(db, department, role)
+    reader = _grant(db, department, GrantRole.reader)
     headers = auth_headers(reader)
 
     assert _create(client, headers, department).status_code == 403
@@ -137,7 +157,7 @@ def test_division_inherits_department_grant_and_can_be_overridden(client, db):
     db.flush()
     downgraded = make_user(db, email=f"wiki-{uuid.uuid4()}@example.com")
     db.add(Grant(user_id=downgraded.id, role=GrantRole.editor, department_id=department.id))
-    db.add(Grant(user_id=downgraded.id, role=GrantRole.viewer, division_id=division.id))
+    db.add(Grant(user_id=downgraded.id, role=GrantRole.reader, division_id=division.id))
     db.commit()
 
     body = {"title": "Division page", "division_id": str(division.id)}
@@ -169,7 +189,7 @@ def test_requires_exactly_one_scope(client, db):
 
 
 def test_spaces_lists_accessible_scopes_with_edit_flag(client, db):
-    department, user = _space(db, GrantRole.viewer)
+    department, user = _space(db, GrantRole.reader)
     division = Division(name="SpaceDiv", department_id=department.id)
     editable = Department(name=f"WikiDept-{uuid.uuid4()}")
     hidden = Department(name=f"WikiDept-{uuid.uuid4()}")
@@ -351,7 +371,7 @@ def test_restore_revision_creates_a_new_revision(client, db):
 
 def test_delete_is_soft_blocked_by_subpages_and_restorable(client, db):
     department, editor = _space(db)
-    viewer = _grant(db, department, GrantRole.viewer)
+    viewer = _grant(db, department, GrantRole.reader)
     headers = auth_headers(editor)
     parent = _create(client, headers, department, title="Parent").json()
     child = _create(client, headers, department, title="Child", parent=parent["id"], content="body").json()
@@ -597,7 +617,7 @@ def _seed_page_chunk(db, department, *, title, provider="fake", model="fake-embe
 
 
 def test_ai_query_cites_accessible_wiki_pages_only(client, db):
-    department, user = _space(db, GrantRole.viewer)
+    department, user = _space(db, GrantRole.reader)
     hidden_department, _ = _space(db)
     visible = _seed_page_chunk(db, department, title="Visible page")
     _seed_page_chunk(db, hidden_department, title="Hidden page")
@@ -621,11 +641,11 @@ def test_ai_query_cites_accessible_wiki_pages_only(client, db):
 
 
 def test_ai_query_scope_filter_narrows_wiki_pages(client, db):
-    department, user = _space(db, GrantRole.viewer)
+    department, user = _space(db, GrantRole.reader)
     other = Department(name=f"WikiDept-{uuid.uuid4()}")
     db.add(other)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=other.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=other.id))
     db.commit()
     _seed_page_chunk(db, department, title="In scope")
     _seed_page_chunk(db, other, title="Out of scope")

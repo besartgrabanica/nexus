@@ -1,9 +1,11 @@
 from app.models.api_key import ApiKey
 from app.models.approval import ApprovalAssignment, ApprovalRequest, ApprovalStatus
+from app.models.access_event import AccessEvent
 from app.models.audit import AuditEvent
 from app.models.checkout import DocumentCheckout
 from app.models.document import Document, DocumentStatus, DocumentVersion
 from app.models.document_chunk import DocumentChunk
+from app.models.document_link import DocumentLink
 from app.models.document_share import DocumentShare
 from app.models.folder import Folder
 from app.models.grant import ROLE_RANK, Grant, GrantRole
@@ -27,7 +29,15 @@ from app.models.thread import (
     ThreadParticipantReason,
 )
 from app.models.user import User
-from app.models.wiki import WikiPage, WikiPageChunk, WikiPageLink, WikiPageRevision
+from app.models.wiki import (
+    WikiPage,
+    WikiPageChunk,
+    WikiPageComment,
+    WikiPageLink,
+    WikiPageRevision,
+    WikiPageWatch,
+    WikiTemplate,
+)
 from app.models.wopi import WopiAccessToken
 
 __all__ = [
@@ -35,10 +45,12 @@ __all__ = [
     "ApprovalAssignment",
     "ApprovalRequest",
     "ApprovalStatus",
+    "AccessEvent",
     "AuditEvent",
     "DocumentCheckout",
     "Document",
     "DocumentChunk",
+    "DocumentLink",
     "DocumentShare",
     "DocumentStatus",
     "DocumentVersion",
@@ -79,5 +91,8 @@ __all__ = [
     "WikiPageChunk",
     "WikiPageLink",
     "WikiPageRevision",
+    "WikiPageComment",
+    "WikiPageWatch",
+    "WikiTemplate",
     "WopiAccessToken",
 ]

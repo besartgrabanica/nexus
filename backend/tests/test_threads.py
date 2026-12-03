@@ -79,7 +79,7 @@ def test_invite_only_mode_denies_document_accessor_without_invite(db):
     accessor = make_user(db, email="thread-accessor2@example.com")
     department = _make_department(db, "InviteOnlyDenyDept")
     document = _make_document(db, department_id=department.id)
-    db.add(Grant(user_id=accessor.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=accessor.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
     thread = _make_thread(db, created_by=creator, documents=[document])
 
@@ -96,7 +96,7 @@ def test_document_access_mode_grants_access_via_document_permission(db):
     accessor = make_user(db, email="thread-accessor3@example.com")
     department = _make_department(db, "DocAccessDept")
     document = _make_document(db, department_id=department.id)
-    db.add(Grant(user_id=accessor.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=accessor.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
     thread = _make_thread(db, created_by=creator, documents=[document])
     _set_visibility_mode(db, "document_access")
@@ -130,7 +130,7 @@ def test_team_participant_reaches_members_not_non_members(db):
     assert has_thread_access(db, Principal(user=non_member), thread) is False
 
 
-def test_superadmin_and_service_always_have_access(db):
+def test_tool_wide_roles_and_service_thread_access(db):
     creator = make_user(db, email="thread-creator6@example.com")
     department = _make_department(db, "SuperadminDept")
     document = _make_document(db, department_id=department.id)
@@ -138,7 +138,12 @@ def test_superadmin_and_service_always_have_access(db):
     superadmin = make_user(db, email="thread-superadmin6@example.com", superadmin=True)
     db.commit()
 
-    assert has_thread_access(db, Principal(user=superadmin), thread) is True
+    # Administrators manage the tool; they are not let into discussions.
+    assert has_thread_access(db, Principal(user=superadmin), thread) is False
+    # Auditors can read any thread, but not take part in it.
+    auditor = make_user(db, email="thread-auditor6@example.com", auditor=True)
+    assert has_thread_access(db, Principal(user=auditor), thread) is True
+    assert has_thread_access(db, Principal(user=auditor), thread, write=True) is False
 
     api_key = ApiKey(name="thread-test-service", hashed_key=hash_api_key("thread-service-raw-key"), key_prefix="thread-serv")
     db.add(api_key)
@@ -157,7 +162,7 @@ def test_filter_threads_by_access_invite_only_returns_only_participant_threads(d
     db.add(ThreadParticipant(thread_id=thread_a.id, user_id=user.id, added_by=creator.id))
     # user also has full document access to thread_b's document, but no invite —
     # in invite_only (default) mode this must NOT surface thread_b.
-    db.add(Grant(user_id=user.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     results = filter_threads_by_access(db.query(Thread), Principal(user=user), db).all()
@@ -175,7 +180,7 @@ def test_filter_threads_by_access_document_access_mode_adds_document_reachable_t
     doc_hidden = _make_document(db, department_id=hidden_department.id, title="Hidden")
     thread_a = _make_thread(db, created_by=creator, documents=[doc_a], title="Thread A")
     thread_hidden = _make_thread(db, created_by=creator, documents=[doc_hidden], title="Thread Hidden")
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
     _set_visibility_mode(db, "document_access")
 
@@ -185,7 +190,7 @@ def test_filter_threads_by_access_document_access_mode_adds_document_reachable_t
     assert thread_hidden.id not in result_ids
 
 
-def test_filter_threads_by_access_unrestricted_for_superadmin(db):
+def test_filter_threads_by_access_for_tool_wide_roles(db):
     creator = make_user(db, email="thread-creator9@example.com")
     department = _make_department(db, "FilterSuperadminDept")
     document = _make_document(db, department_id=department.id)
@@ -194,6 +199,10 @@ def test_filter_threads_by_access_unrestricted_for_superadmin(db):
     db.commit()
 
     results = filter_threads_by_access(db.query(Thread), Principal(user=superadmin), db).all()
+    assert thread.id not in {t.id for t in results}
+
+    auditor = make_user(db, email="thread-auditor9@example.com", auditor=True)
+    results = filter_threads_by_access(db.query(Thread), Principal(user=auditor), db).all()
     assert thread.id in {t.id for t in results}
 
 
@@ -206,7 +215,7 @@ def test_create_thread_requires_viewer_access_to_every_document(client, db):
     hidden_department = _make_department(db, "HttpHiddenDept")
     visible_doc = _make_document(db, department_id=visible_department.id, title="Visible")
     hidden_doc = _make_document(db, department_id=hidden_department.id, title="Hidden")
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=visible_department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=visible_department.id))
     db.commit()
 
     resp = client.post(
@@ -229,7 +238,7 @@ def test_create_thread_makes_creator_an_explicit_participant(client, db):
     user = make_user(db, email="thread-http-creator3@example.com")
     department = _make_department(db, "HttpCreatorDept")
     document = _make_document(db, department_id=department.id)
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     resp = client.post(
@@ -251,7 +260,7 @@ def test_remove_last_document_is_rejected(client, db):
     creator = make_user(db, email="thread-http-lastdoc@example.com")
     department = _make_department(db, "HttpLastDocDept")
     document = _make_document(db, department_id=department.id)
-    db.add(Grant(user_id=creator.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=creator.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     thread_id = client.post(
@@ -269,7 +278,7 @@ def test_any_accessor_can_add_participant_only_creator_or_superadmin_can_remove(
     target = make_user(db, email="thread-http-manage-target@example.com")
     department = _make_department(db, "HttpManageDept")
     document = _make_document(db, department_id=department.id)
-    db.add(Grant(user_id=creator.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=creator.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     thread_id = client.post(
@@ -301,7 +310,7 @@ def test_mention_creates_auto_participant_and_grants_access(client, db):
     mentioned = make_user(db, email="thread-http-mentioned@example.com")
     department = _make_department(db, "HttpMentionDept")
     document = _make_document(db, department_id=department.id)
-    db.add(Grant(user_id=creator.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=creator.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     thread_id = client.post(
@@ -333,7 +342,7 @@ def test_mention_team_creates_exactly_one_participant_row(client, db):
     member_b = make_user(db, email="thread-http-team-member-b@example.com")
     department = _make_department(db, "HttpTeamMentionDept")
     document = _make_document(db, department_id=department.id)
-    db.add(Grant(user_id=creator.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=creator.id, role=GrantRole.reader, department_id=department.id))
     team = _make_team(db, "Http Mention Team", member_a, member_b)
     db.commit()
 
@@ -361,7 +370,7 @@ def test_posting_message_creates_audit_event_per_attached_document(client, db):
     department = _make_department(db, "HttpAuditDept")
     doc_a = _make_document(db, department_id=department.id, title="A")
     doc_b = _make_document(db, department_id=department.id, title="B")
-    db.add(Grant(user_id=creator.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=creator.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
 
     thread_id = client.post(
@@ -380,7 +389,7 @@ def test_mention_email_is_dry_run_logged(client, db, caplog):
     mentioned = make_user(db, email="thread-http-email-mentioned@example.com")
     department = _make_department(db, "HttpEmailDept")
     document = _make_document(db, department_id=department.id)
-    db.add(Grant(user_id=creator.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=creator.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     thread_id = client.post(
@@ -404,8 +413,8 @@ def test_toggling_platform_setting_changes_thread_visibility_live(client, db):
     accessor = make_user(db, email="thread-http-toggle-accessor@example.com")
     department = _make_department(db, "HttpToggleDept")
     document = _make_document(db, department_id=department.id)
-    db.add(Grant(user_id=creator.id, role=GrantRole.viewer, department_id=department.id))
-    db.add(Grant(user_id=accessor.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=creator.id, role=GrantRole.reader, department_id=department.id))
+    db.add(Grant(user_id=accessor.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     thread_id = client.post(

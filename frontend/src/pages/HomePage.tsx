@@ -1,3 +1,4 @@
+import { PageHeader } from '@/components/layout/PageHeader'
 import { useState } from 'react'
 import { Building2, Briefcase, Plus } from 'lucide-react'
 import { useDepartments, useProjects } from '@/hooks/useOrg'
@@ -30,15 +31,21 @@ export function HomePage() {
     : null
 
   return (
-    <div className="p-6 max-w-7xl">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold">{scope ? (scopeName ?? 'Home') : 'Home'}</h1>
-        {scope && (
-          <Button onClick={() => setUploadOpen(true)}>
-            <Plus className="w-4 h-4" /> Upload
-          </Button>
-        )}
-      </div>
+    <div>
+      {scope ? (
+        <PageHeader
+          title={scopeName ?? '…'}
+          documentTitle={scopeName ?? 'Home'}
+          parents={[{ label: 'Home' }]}
+          actions={
+            <Button onClick={() => setUploadOpen(true)}>
+              <Plus className="w-4 h-4" /> Upload
+            </Button>
+          }
+        />
+      ) : (
+        <PageHeader title="Home" />
+      )}
 
       {scope ? (
         <ScopedDocumentExplorer
@@ -48,31 +55,31 @@ export function HomePage() {
           onExitScope={exitScope}
         />
       ) : (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-4">
           {departments.map((d) => (
             <Card
               key={d.id}
-              className="p-5 cursor-pointer hover:border-primary flex flex-col items-center text-center gap-2"
+              className="p-5 cursor-pointer transition-colors hover:border-primary flex flex-col items-center text-center gap-2"
               onClick={() => enterScope({ type: 'department', id: d.id })}
             >
               <Building2 className="w-8 h-8 text-primary" />
-              <span className="text-sm font-medium">{d.name}</span>
+              <span className="font-semibold text-heading">{d.name}</span>
+              <span className="tag-chip">Department</span>
             </Card>
           ))}
           {projects.map((p) => (
             <Card
               key={p.id}
-              className="p-5 cursor-pointer hover:border-primary flex flex-col items-center text-center gap-2"
+              className="p-5 cursor-pointer transition-colors hover:border-primary flex flex-col items-center text-center gap-2"
               onClick={() => enterScope({ type: 'project', id: p.id })}
             >
               <Briefcase className="w-8 h-8 text-primary" />
-              <span className="text-sm font-medium">{p.name}</span>
+              <span className="font-semibold text-heading">{p.name}</span>
+              <span className="tag-chip">Project</span>
             </Card>
           ))}
           {departments.length === 0 && projects.length === 0 && (
-            <div className="col-span-full p-8 text-center text-sm text-muted-foreground">
-              No departments or projects yet.
-            </div>
+            <Card className="col-span-full empty-state">No departments or projects yet.</Card>
           )}
         </div>
       )}

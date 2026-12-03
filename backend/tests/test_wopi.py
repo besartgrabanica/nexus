@@ -37,7 +37,7 @@ def test_collabora_session_creation_requires_editor(client, db):
     db.add(department)
     db.flush()
     db.add(Grant(user_id=editor.id, role=GrantRole.editor, department_id=department.id))
-    db.add(Grant(user_id=viewer.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=viewer.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     created = _create_document(client, auth_headers(editor), department.id)

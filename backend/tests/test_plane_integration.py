@@ -237,7 +237,7 @@ def test_push_requires_editor_access(client, db, monkeypatch):
     viewer = make_user(db, email="plane-push-viewer@example.com")
     department = _make_department(db, "PlanePushDept4")
     db.add(Grant(user_id=creator.id, role=GrantRole.editor, department_id=department.id))
-    db.add(Grant(user_id=viewer.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=viewer.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     task_id = client.post(

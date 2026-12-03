@@ -30,10 +30,11 @@ export function DocxPreview({ documentId, versionId }: { documentId: string; ver
   }, [documentId, versionId])
 
   return (
-    <div className="max-h-[600px] overflow-auto p-4">
-      {loading && <div className="p-6 text-sm text-muted-foreground">Loading preview…</div>}
+    <div className="max-h-[600px] overflow-auto p-4 rounded-md bg-muted">
+      {loading && <div className="empty-state">Loading preview…</div>}
       {error && <div className="p-6 text-sm text-destructive">Could not load preview.</div>}
-      <div ref={containerRef} className="docx-preview-container text-sm" />
+      {/* docx-preview renders dark text meant for a white page: keep a paper surface in both themes. */}
+      <div ref={containerRef} className="docx-preview-container text-sm bg-white text-black rounded shadow-card [color-scheme:light]" />
     </div>
   )
 }

@@ -3,19 +3,30 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.core.auth_deps import Principal, get_current_user
 from app.core.permissions import (
     Scope,
     check_access,
+    check_page_access,
+    page_access,
     filter_wiki_pages_by_access,
     list_accessible_scope_ids,
-    resolve_effective_role,
 )
 from app.database import get_db
-from app.models import Department, Division, GrantRole, Project, User, WikiPage, WikiPageLink, WikiPageRevision
+from app.models import (
+    Department,
+    Division,
+    GrantRole,
+    Project,
+    User,
+    WikiPage,
+    WikiPageLink,
+    WikiPageRevision,
+    WikiTemplate,
+)
 from app.models.grant import ROLE_RANK
 from app.schemas.wiki import (
     WikiBreadcrumbEntry,
@@ -31,8 +42,10 @@ from app.schemas.wiki import (
     WikiRevisionRestore,
     WikiSearchResult,
     WikiSpaceOut,
+    normalize_label,
 )
 from app.services.wiki_indexing import embed_wiki_page, sync_page_links
+from app.services.wiki_watch import notify_page_watchers
 
 # Access model: reading needs Viewer on the page's scope; every write
 # (create, edit, move, delete, restore) needs Editor. Uploader is
@@ -60,11 +73,15 @@ def _scope_tuple(obj) -> tuple:
     return (obj.department_id, obj.project_id, obj.division_id)
 
 
-def _can_edit(db: Session, principal: Principal, scope: Scope) -> bool:
-    if principal.is_superadmin:
-        return True
-    role = resolve_effective_role(db, principal.user, scope)
-    return role is not None and ROLE_RANK[role] >= ROLE_RANK[GrantRole.editor]
+def _can_edit_page(db: Session, principal: Principal, page: WikiPage) -> bool:
+    """Editors can change any page; Authors the pages they created."""
+    access = page_access(db, principal, page)  # already lifts an Author to Editor on their own page
+    return access is not None and access.rank >= ROLE_RANK[GrantRole.editor]
+
+
+def _check_can_edit_page(db: Session, principal: Principal, page: WikiPage) -> None:
+    if not _can_edit_page(db, principal, page):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient permissions for this page")
 
 
 def _get_page_or_404(db: Session, page_id: uuid.UUID, *, for_update: bool = False) -> WikiPage:
@@ -83,15 +100,15 @@ def _get_readable_page(db: Session, principal: Principal, page_id: uuid.UUID) ->
     """Viewer access to a live page; a deleted page is visible only to
     those who could restore it (Editor), and is a 404 to everyone else."""
     page = _get_page_or_404(db, page_id)
-    check_access(db, principal, GrantRole.viewer, _page_scope(page))
-    if page.deleted_at is not None and not _can_edit(db, principal, _page_scope(page)):
+    check_page_access(db, principal, GrantRole.reader, page)
+    if page.deleted_at is not None and not _can_edit_page(db, principal, page):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Page not found")
     return page
 
 
 def _get_writable_page(db: Session, principal: Principal, page_id: uuid.UUID) -> WikiPage:
     page = _get_page_or_404(db, page_id, for_update=True)
-    check_access(db, principal, GrantRole.editor, _page_scope(page))
+    _check_can_edit_page(db, principal, page)
     if page.deleted_at is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This page has been deleted; restore it first")
     return page
@@ -126,13 +143,18 @@ def _validate_parent(db: Session, parent_page_id: uuid.UUID, scope_tuple: tuple)
     return parent
 
 
-def _breadcrumb(db: Session, page: WikiPage) -> list[WikiBreadcrumbEntry]:
+def _breadcrumb(db: Session, page: WikiPage, principal: Principal | None = None) -> list[WikiBreadcrumbEntry]:
+    """The page's ancestors, top first. With a principal, the trail stops
+    at the first parent they can't read — someone given one page deep in a
+    space is not shown the titles of what lies above it."""
     trail = [WikiBreadcrumbEntry(id=page.id, title=page.title)]
     seen = {page.id}
     current = page
     while current.parent_page_id is not None and current.parent_page_id not in seen:
         current = db.get(WikiPage, current.parent_page_id)
         if current is None:
+            break
+        if principal is not None and page_access(db, principal, current) is None:
             break
         seen.add(current.id)
         trail.append(WikiBreadcrumbEntry(id=current.id, title=current.title))
@@ -146,8 +168,9 @@ def _page_out(db: Session, principal: Principal, page: WikiPage) -> WikiPageOut:
         content=page.content,
         created_by=page.created_by,
         created_at=page.created_at,
-        can_edit=_can_edit(db, principal, _page_scope(page)),
-        breadcrumb=_breadcrumb(db, page),
+        can_edit=_can_edit_page(db, principal, page),
+        breadcrumb=_breadcrumb(db, page, principal),
+        restricted=page.restricted,
     )
 
 
@@ -174,6 +197,22 @@ def _write_revision(db: Session, page: WikiPage, *, title: str, content: str, ac
     sync_page_links(db, page)
 
 
+def _notify_page_updated(
+    db: Session, principal: Principal, page: WikiPage, background_tasks: BackgroundTasks, change_note: str | None
+) -> None:
+    summary = f'{principal.user.email} edited the page "{page.title}" (revision {page.revision_number}).'
+    if change_note:
+        summary += f"\nNote: {change_note}"
+    notify_page_watchers(
+        db,
+        page=page,
+        event_type="page_updated",
+        summary=summary,
+        actor_user_id=principal.user.id,
+        background_tasks=background_tasks,
+    )
+
+
 def _check_base_revision(page: WikiPage, base_revision: int) -> None:
     if base_revision != page.revision_number:
         raise HTTPException(
@@ -191,8 +230,9 @@ def _check_base_revision(page: WikiPage, base_revision: int) -> None:
 @router.get("/spaces", response_model=list[WikiSpaceOut])
 def list_spaces(principal: Principal = Depends(get_wiki_principal), db: Session = Depends(get_db)):
     """Every department/project/division the caller can read wiki pages in."""
-    viewable = list_accessible_scope_ids(db, principal, GrantRole.viewer)
-    editable = list_accessible_scope_ids(db, principal, GrantRole.editor)
+    viewable = list_accessible_scope_ids(db, principal, GrantRole.reader)
+    # "can_edit" on a space means: may add pages to it (Author and up).
+    editable = list_accessible_scope_ids(db, principal, GrantRole.author)
 
     def _visible(model, index):
         query = db.query(model)
@@ -271,12 +311,16 @@ def list_pages(
     department_id: uuid.UUID | None = None,
     project_id: uuid.UUID | None = None,
     division_id: uuid.UUID | None = None,
+    label: str | None = Query(None, max_length=200, description="Only pages carrying this label"),
     principal: Principal = Depends(get_wiki_principal),
     db: Session = Depends(get_db),
 ):
     """Flat, content-free list of live pages — the client builds the tree
-    from parent_page_id/position. Filter to one space with a scope param."""
+    from parent_page_id/position. Filter to one space with a scope param,
+    and/or to one label."""
     query = db.query(WikiPage).filter(WikiPage.deleted_at.is_(None))
+    if label is not None:
+        query = query.filter(WikiPage.labels.contains([normalize_label(label)]))
     if department_id:
         query = query.filter(WikiPage.department_id == department_id)
     if project_id:
@@ -331,10 +375,12 @@ def search_pages(
     headline = func.ts_headline(
         "english", WikiPage.content, tsquery, "MaxFragments=2,MinWords=5,MaxWords=15,StartSel=,StopSel="
     )
+    # A query that is exactly one of a page's labels finds that page too
+    # (ranked below text matches, since ts_rank is 0 for it).
     query = (
         db.query(WikiPage, headline.label("snippet"), rank.label("rank"))
         .filter(WikiPage.deleted_at.is_(None))
-        .filter(WikiPage.search_tsv.op("@@")(tsquery))
+        .filter(or_(WikiPage.search_tsv.op("@@")(tsquery), WikiPage.labels.contains([normalize_label(q)])))
     )
     query = filter_wiki_pages_by_access(query, principal, db)
     rows = query.order_by(rank.desc(), WikiPage.updated_at.desc()).limit(50).all()
@@ -355,10 +401,27 @@ def create_page(
     db: Session = Depends(get_db),
 ):
     scope = Scope(department_id=payload.department_id, project_id=payload.project_id, division_id=payload.division_id)
-    check_access(db, principal, GrantRole.editor, scope)
     scope_tuple = (payload.department_id, payload.project_id, payload.division_id)
     if payload.parent_page_id is not None:
+        # A sub-page needs Author on the page it goes under (which is what
+        # the space gives, unless that page is restricted or has grants).
+        parent = db.get(WikiPage, payload.parent_page_id)
+        if parent is not None:
+            check_page_access(db, principal, GrantRole.author, parent)
         _validate_parent(db, payload.parent_page_id, scope_tuple)
+    else:
+        check_access(db, principal, GrantRole.author, scope)
+
+    content = payload.content
+    if payload.template_id is not None:
+        # Usable here: a tool-wide template, or one of this very unit. Anything
+        # else is "not found" — including another unit's, whose existence is
+        # none of the caller's business.
+        template = db.get(WikiTemplate, payload.template_id)
+        if template is None or not (template.is_global or _scope_tuple(template) == scope_tuple):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Template not found")
+        if not content.strip():
+            content = template.content
 
     actor = principal.user.email
     page = WikiPage(
@@ -371,14 +434,24 @@ def create_page(
         division_id=payload.division_id,
         revision_number=0,
         created_by=actor,
+        created_by_id=principal.user.id,
         updated_by=actor,
     )
     db.add(page)
     db.flush()
-    _write_revision(db, page, title=payload.title, content=payload.content, actor=actor, change_note=None)
+    _write_revision(db, page, title=payload.title, content=content, actor=actor, change_note=None)
     db.commit()
     db.refresh(page)
     background_tasks.add_task(embed_wiki_page, page.id)
+    # Reaches people watching a page above this one "including sub-pages".
+    notify_page_watchers(
+        db,
+        page=page,
+        event_type="page_created",
+        summary=f'{actor} created the page "{page.title}".',
+        actor_user_id=principal.user.id,
+        background_tasks=background_tasks,
+    )
     return _page_out(db, principal, page)
 
 
@@ -413,6 +486,7 @@ def update_page(
     db.commit()
     db.refresh(page)
     background_tasks.add_task(embed_wiki_page, page.id)
+    _notify_page_updated(db, principal, page, background_tasks, (payload.change_note or "").strip() or None)
     return _page_out(db, principal, page)
 
 
@@ -432,6 +506,7 @@ def move_page(
         if payload.parent_page_id == page.id:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A page cannot be its own parent")
         parent = _validate_parent(db, payload.parent_page_id, scope_tuple)
+        check_page_access(db, principal, GrantRole.author, parent)
         ancestor_ids = {entry.id for entry in _breadcrumb(db, parent)}
         if page.id in ancestor_ids:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot move a page under one of its own sub-pages")
@@ -474,7 +549,7 @@ def delete_page(page_id: uuid.UUID, principal: Principal = Depends(get_wiki_prin
 @router.post("/pages/{page_id}/restore", response_model=WikiPageOut)
 def restore_page(page_id: uuid.UUID, principal: Principal = Depends(get_wiki_principal), db: Session = Depends(get_db)):
     page = _get_page_or_404(db, page_id, for_update=True)
-    check_access(db, principal, GrantRole.editor, _page_scope(page))
+    _check_can_edit_page(db, principal, page)
     if page.deleted_at is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Page is not deleted")
 
@@ -601,4 +676,5 @@ def restore_revision(
     db.commit()
     db.refresh(page)
     background_tasks.add_task(embed_wiki_page, page.id)
+    _notify_page_updated(db, principal, page, background_tasks, f"Restored revision {revision.revision_number}")
     return _page_out(db, principal, page)

@@ -17,7 +17,7 @@ def test_content_endpoint_returns_inline_disposition(client, db):
     department = Department(name="PreviewDept1")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
 
     created = _create_document(client, auth_headers(user), department.id, content=b"inline content check")
@@ -52,7 +52,7 @@ def test_content_endpoint_404_on_missing_version(client, db):
     department = Department(name="PreviewDept3")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
 
     created = _create_document(client, auth_headers(user), department.id)

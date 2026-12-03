@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 
+from app.models.grant import GrantRole
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from app.models.document import DocumentStatus
@@ -42,6 +43,15 @@ class DocumentPatch(BaseModel):
     owner_id: uuid.UUID | None = None
 
 
+class DocumentLinkRef(BaseModel):
+    """Set on a document listed in a place it was linked into (its home is
+    elsewhere): which link, and what that link passes on."""
+
+    id: uuid.UUID
+    max_role: GrantRole
+    can_download: bool
+
+
 class DocumentVersionOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
@@ -50,6 +60,7 @@ class DocumentVersionOut(BaseModel):
     mime_type: str
     checksum: str
     size_bytes: int
+    filename: str | None = None
     changelog_note: str | None
     created_by: str
     created_at: datetime
@@ -78,6 +89,8 @@ class DocumentOut(BaseModel):
     deleted_by: str | None = None
     purge_after: datetime | None = None
     legal_hold: bool = False
+    restricted: bool = False
+    link: DocumentLinkRef | None = None
     legal_hold_reason: str | None = None
     legal_hold_set_by: str | None = None
     legal_hold_set_at: datetime | None = None

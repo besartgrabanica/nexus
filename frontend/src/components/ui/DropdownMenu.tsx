@@ -39,7 +39,7 @@ export function DropdownMenu({
       <div
         onClick={() => setOpen(false)}
         className={cn(
-          'absolute z-20 mt-1 min-w-[190px] rounded-md border border-border bg-card shadow-md py-1',
+          'absolute z-20 mt-1 min-w-[210px] rounded-xl border border-border bg-card shadow-menu p-1.5 text-left',
           align === 'end' ? 'right-0' : 'left-0',
           open ? 'block' : 'hidden',
         )}
@@ -67,7 +67,7 @@ export function DropdownMenuItem({
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'w-full text-left px-3 py-2 text-sm flex items-center gap-2 hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent',
+        'w-full text-left px-2.5 py-[7px] rounded-md text-[0.85rem] text-foreground flex items-center gap-2.5 whitespace-nowrap hover:bg-muted [&>svg]:text-muted-foreground [&>svg]:shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent',
         className,
       )}
     >

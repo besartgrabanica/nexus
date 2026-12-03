@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.core.auth_deps import Principal, get_principal
-from app.core.permissions import Scope, check_access, check_document_access, document_scope, resolve_metadata_fields_for_scope
+from app.core.permissions import Scope, check_access, check_document_access, document_scope, resolve_metadata_fields_for_scope, check_unit_admin
 from app.database import get_db
 from app.models import Department, Document, DocumentMetadataValue, GrantRole, MetadataFieldDefinition, MetadataFieldType, Project
 from app.routers.documents import _get_document_or_404
@@ -58,7 +58,7 @@ def create_metadata_field(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Department not found")
     if payload.project_id and not db.get(Project, payload.project_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
-    check_access(db, principal, GrantRole.admin, scope)
+    check_unit_admin(db, principal, scope)
 
     field_def = MetadataFieldDefinition(
         department_id=payload.department_id,
@@ -98,7 +98,7 @@ def update_metadata_field(
     field_def = db.get(MetadataFieldDefinition, field_id)
     if not field_def:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Metadata field not found")
-    check_access(db, principal, GrantRole.admin, _def_scope(field_def))
+    check_unit_admin(db, principal, _def_scope(field_def))
 
     if payload.label is not None:
         field_def.label = payload.label
@@ -118,7 +118,7 @@ def delete_metadata_field(field_id: uuid.UUID, principal: Principal = Depends(ge
     field_def = db.get(MetadataFieldDefinition, field_id)
     if not field_def:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Metadata field not found")
-    check_access(db, principal, GrantRole.admin, _def_scope(field_def))
+    check_unit_admin(db, principal, _def_scope(field_def))
     db.delete(field_def)
     db.commit()
 
@@ -126,7 +126,7 @@ def delete_metadata_field(field_id: uuid.UUID, principal: Principal = Depends(ge
 @router.get("/api/documents/{document_id}/metadata", response_model=list[DocumentMetadataValueOut])
 def get_document_metadata(document_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     document = _get_document_or_404(db, document_id)
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_document_access(db, principal, GrantRole.reader, document)
     return db.query(DocumentMetadataValue).filter(DocumentMetadataValue.document_id == document_id).all()
 
 

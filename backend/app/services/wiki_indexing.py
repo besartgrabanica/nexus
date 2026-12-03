@@ -15,12 +15,37 @@ _UUID = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F
 _LINK_RE = re.compile(r"\]\(\s*<?(?:https?://[^\s)/]+)?/(wiki|documents)/(" + _UUID + r")(?=[\s)>#?/])")
 
 
+# A Nexus file embedded by reference: "![[document:<uuid>]]" follows the
+# document's current version, "![[document:<uuid>@<n>]]" is pinned to version
+# n. The page only ever stores this reference — whether the reader may see
+# the file is decided for them each time it is resolved.
+EMBED_RE = re.compile(r"!\[\[document:(" + _UUID + r")(?:@(\d{1,9}))?\]\]")
+
+
+def extract_embeds(content: str) -> list[tuple[uuid.UUID, int | None]]:
+    """(document_id, pinned version_number or None) for every embed in a
+    page's markdown, in order of first appearance, without repeats."""
+    seen: list[tuple[uuid.UUID, int | None]] = []
+    for raw_id, raw_version in EMBED_RE.findall(content or ""):
+        item = (uuid.UUID(raw_id), int(raw_version) if raw_version else None)
+        if item not in seen:
+            seen.append(item)
+    return seen
+
+
+def extract_linked_document_ids(content: str) -> set[uuid.UUID]:
+    """Documents referred to by an ordinary markdown link (not an embed)."""
+    return {uuid.UUID(raw_id) for kind, raw_id in _LINK_RE.findall(content or "") if kind == "documents"}
+
+
 def extract_link_targets(content: str) -> tuple[set[uuid.UUID], set[uuid.UUID]]:
-    """Returns (page_ids, document_ids) linked from a page's markdown."""
+    """Returns (page_ids, document_ids) a page's markdown refers to.
+    Documents count whether they are linked or embedded."""
     page_ids: set[uuid.UUID] = set()
     document_ids: set[uuid.UUID] = set()
     for kind, raw_id in _LINK_RE.findall(content or ""):
         (page_ids if kind == "wiki" else document_ids).add(uuid.UUID(raw_id))
+    document_ids.update(document_id for document_id, _version in extract_embeds(content))
     return page_ids, document_ids
 
 

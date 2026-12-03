@@ -31,8 +31,8 @@ class Invitation(Base):
     email = Column(String, nullable=False, index=True)
     full_name = Column(String, nullable=True)
 
-    # Role being offered. "superadmin" is a sentinel meaning: no scope, sets
-    # User.is_superadmin=True on accept instead of creating a Grant row.
+    # Role being offered. "administrator"/"auditor" are sentinels meaning: no scope, sets
+    # User.platform_role on accept instead of creating a Grant row.
     role = Column(String, nullable=False)
 
     department_id = Column(UUID(as_uuid=True), ForeignKey("departments.id", ondelete="CASCADE"), nullable=True)

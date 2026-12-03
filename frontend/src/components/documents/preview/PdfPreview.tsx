@@ -32,18 +32,18 @@ export function PdfPreview({ documentId, versionId }: { documentId: string; vers
   const file = useMemo(() => (data ? { data } : null), [data])
 
   if (error) return <div className="p-6 text-sm text-destructive">Could not load preview.</div>
-  if (!file) return <div className="p-6 text-sm text-muted-foreground">Loading preview…</div>
+  if (!file) return <div className="empty-state">Loading preview…</div>
 
   return (
-    <div className="flex flex-col items-center p-4">
+    <div className="flex flex-col items-center p-4 rounded-md bg-muted overflow-auto">
       <PdfDocument
         file={file}
         onLoadSuccess={({ numPages }) => setNumPages(numPages)}
         onLoadError={(err) => console.error('Could not load PDF:', err.message)}
-        loading={<div className="p-6 text-sm text-muted-foreground">Rendering…</div>}
+        loading={<div className="empty-state">Rendering…</div>}
         error={<div className="p-6 text-sm text-destructive">Could not render PDF.</div>}
       >
-        <Page pageNumber={page} width={640} />
+        <Page pageNumber={page} width={640} className="shadow-card" />
       </PdfDocument>
       {numPages > 1 && (
         <div className="flex items-center gap-3 mt-3">

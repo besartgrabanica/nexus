@@ -45,7 +45,7 @@ export function MovePageDialog({ page, open, onClose }: { page: WikiPage; open: 
 
   return (
     <Dialog open={open} onClose={onClose} title={`Move "${page.title}"`}>
-      <label className="block text-xs font-medium text-muted-foreground mb-1.5" htmlFor="wiki-move-parent">
+      <label className="form-label" htmlFor="wiki-move-parent">
         New parent page
       </label>
       <Select id="wiki-move-parent" value={parentId} onChange={(e) => setParentId(e.target.value)}>
@@ -57,7 +57,7 @@ export function MovePageDialog({ page, open, onClose }: { page: WikiPage; open: 
         ))}
       </Select>
       <p className="mt-2 text-xs text-muted-foreground">Sub-pages move together with this page.</p>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-4 flex justify-end gap-2">
         <Button variant="secondary" onClick={onClose}>
           Cancel
         </Button>

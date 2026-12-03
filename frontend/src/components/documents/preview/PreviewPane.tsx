@@ -24,12 +24,12 @@ export function PreviewPane({ documentId, versionId, mimeType }: { documentId: s
       {kind === 'xlsx' && <XlsxPreview documentId={documentId} versionId={versionId} />}
       {(kind === 'odt' || kind === 'ods') && <OdfPreview documentId={documentId} versionId={versionId} />}
       {kind === 'odp' && (
-        <div className="p-6 text-sm text-muted-foreground">
+        <div className="empty-state">
           No preview available for presentations yet — use Edit in Collabora or Download.
         </div>
       )}
       {kind === 'unsupported' && (
-        <div className="p-6 text-sm text-muted-foreground">No preview available for this file type — use Download instead.</div>
+        <div className="empty-state">No preview available for this file type — use Download instead.</div>
       )}
     </div>
   )

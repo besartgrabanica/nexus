@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from app.core.rate_limit import limiter
 from app.core.security import verify_password
 from app.core.share_auth import get_share_link
+from app.core.storage import display_filename
 from app.database import get_db
 from app.models import Document, DocumentVersion, ShareLink
 from app.schemas.share_link import PublicShareMeta, VerifyPasswordIn
@@ -65,5 +66,5 @@ def get_share_content(
     # internally — never the attachment/download path — a policy label that
     # limits casual redistribution, not DRM (a determined recipient can still
     # screenshot/save what's rendered).
-    filename = version.file_path.rsplit("/", 1)[-1]
+    filename = display_filename(version)
     return FileResponse(path=version.file_path, media_type=version.mime_type, filename=filename, content_disposition_type="inline")

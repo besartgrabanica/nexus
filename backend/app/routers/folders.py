@@ -1,11 +1,16 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import false, or_
 from sqlalchemy.orm import Session
 
 from app.core.auth_deps import Principal, get_principal
-from app.core.permissions import Scope, check_access, list_accessible_scope_ids
+from app.core.permissions import (
+    Scope,
+    check_container_access,
+    check_folder_access,
+    filter_folders_by_access,
+    folder_access,
+)
 from app.database import get_db
 from app.models import Document, Folder, GrantRole
 from app.schemas.folder import FolderBreadcrumbEntry, FolderCreate, FolderOut, FolderUpdate
@@ -38,11 +43,13 @@ def _ancestor_ids(db: Session, folder: Folder) -> set[uuid.UUID]:
 @router.post("", response_model=FolderOut)
 def create_folder(payload: FolderCreate, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     scope = Scope(department_id=payload.department_id, project_id=payload.project_id, division_id=payload.division_id)
-    check_access(db, principal, GrantRole.uploader, scope)
-
     parent = None
     if payload.parent_folder_id is not None:
         parent = _get_folder_or_404(db, payload.parent_folder_id)
+    # Author on the place the folder goes into: the parent folder if there
+    # is one, the unit's top level otherwise.
+    check_container_access(db, principal, GrantRole.author, scope, parent)
+    if parent is not None:
         if (parent.department_id, parent.project_id, parent.division_id) != (
             payload.department_id,
             payload.project_id,
@@ -99,16 +106,7 @@ def list_folders(
     if division_id:
         query = query.filter(Folder.division_id == division_id)
 
-    accessible = list_accessible_scope_ids(db, principal, GrantRole.viewer)
-    if accessible is not None:
-        department_ids, project_ids, division_ids = accessible
-        query = query.filter(
-            or_(
-                Folder.department_id.in_(department_ids) if department_ids else false(),
-                Folder.project_id.in_(project_ids) if project_ids else false(),
-                Folder.division_id.in_(division_ids) if division_ids else false(),
-            )
-        )
+    query = filter_folders_by_access(query, principal, db)
 
     return query.order_by(Folder.name).all()
 
@@ -116,20 +114,22 @@ def list_folders(
 @router.get("/{folder_id}", response_model=FolderOut)
 def get_folder(folder_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     folder = _get_folder_or_404(db, folder_id)
-    check_access(db, principal, GrantRole.viewer, _folder_scope(folder))
+    check_folder_access(db, principal, GrantRole.reader, folder)
     return folder
 
 
 @router.get("/{folder_id}/breadcrumb", response_model=list[FolderBreadcrumbEntry])
 def get_breadcrumb(folder_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     folder = _get_folder_or_404(db, folder_id)
-    check_access(db, principal, GrantRole.viewer, _folder_scope(folder))
+    check_folder_access(db, principal, GrantRole.reader, folder)
 
+    # The trail stops at the first parent the caller can't read: someone
+    # given one folder deep in a unit is not shown the names above it.
     trail = [FolderBreadcrumbEntry(id=folder.id, name=folder.name)]
     current = folder
     while current.parent_folder_id is not None:
         current = db.get(Folder, current.parent_folder_id)
-        if current is None:
+        if current is None or folder_access(db, principal, current) is None:
             break
         trail.append(FolderBreadcrumbEntry(id=current.id, name=current.name))
     trail.reverse()
@@ -141,17 +141,20 @@ def update_folder(
     folder_id: uuid.UUID, payload: FolderUpdate, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)
 ):
     folder = _get_folder_or_404(db, folder_id)
-    check_access(db, principal, GrantRole.editor, _folder_scope(folder))
+    check_folder_access(db, principal, GrantRole.editor, folder)
 
     if payload.name is not None:
         folder.name = payload.name
 
     if payload.move_to_root:
+        if folder.parent_folder_id is not None:
+            check_container_access(db, principal, GrantRole.author, _folder_scope(folder), None)
         folder.parent_folder_id = None
     elif payload.parent_folder_id is not None:
         if payload.parent_folder_id == folder.id:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="A folder cannot be its own parent")
         new_parent = _get_folder_or_404(db, payload.parent_folder_id)
+        check_folder_access(db, principal, GrantRole.author, new_parent)
         if (new_parent.department_id, new_parent.project_id, new_parent.division_id) != (
             folder.department_id,
             folder.project_id,
@@ -175,7 +178,7 @@ def delete_folder(
     db: Session = Depends(get_db),
 ):
     folder = _get_folder_or_404(db, folder_id)
-    check_access(db, principal, GrantRole.editor, _folder_scope(folder))
+    check_folder_access(db, principal, GrantRole.editor, folder)
 
     child_folders = db.query(Folder).filter(Folder.parent_folder_id == folder.id).all()
     child_documents = db.query(Document).filter(Document.folder_id == folder.id).all()
@@ -187,6 +190,7 @@ def delete_folder(
                 detail="Folder is not empty; pass move_contents_to=<folder id> (the folder's own parent, e.g. from its breadcrumb, to move contents up one level) to relocate its contents first",
             )
         new_target = _get_folder_or_404(db, move_contents_to)
+        check_folder_access(db, principal, GrantRole.author, new_target)
         if (new_target.department_id, new_target.project_id, new_target.division_id) != (
             folder.department_id,
             folder.project_id,

@@ -71,10 +71,10 @@ def test_project_grant_does_not_leak_into_linked_department(db):
     db.add_all([department, project])
     db.flush()
     db.add(ProjectDepartment(project_id=project.id, department_id=department.id))
-    db.add(Grant(user_id=user.id, role=GrantRole.admin, project_id=project.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.manager, project_id=project.id))
     db.flush()
 
-    assert resolve_effective_role(db, user, Scope(project_id=project.id)) == GrantRole.admin
+    assert resolve_effective_role(db, user, Scope(project_id=project.id)) == GrantRole.manager
     assert resolve_effective_role(db, user, Scope(department_id=department.id)) is None
 
 
@@ -85,10 +85,10 @@ def test_division_inherits_from_department_parent(db):
     db.flush()
     division = Division(name="Audits", department_id=department.id)
     db.add(division)
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
     db.flush()
 
-    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.viewer
+    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.reader
 
 
 def test_division_inherits_from_project_parent(db):
@@ -98,10 +98,10 @@ def test_division_inherits_from_project_parent(db):
     db.flush()
     division = Division(name="Onboarding", project_id=project.id)
     db.add(division)
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, project_id=project.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, project_id=project.id))
     db.flush()
 
-    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.uploader
+    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.author
 
 
 def test_direct_division_grant_overrides_parent_even_if_lower(db):
@@ -113,10 +113,10 @@ def test_direct_division_grant_overrides_parent_even_if_lower(db):
     db.add(division)
     db.flush()
     db.add(Grant(user_id=user.id, role=GrantRole.editor, department_id=department.id))
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, division_id=division.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, division_id=division.id))
     db.flush()
 
-    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.viewer
+    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.reader
     assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.editor
 
 
@@ -128,20 +128,23 @@ def test_direct_division_grant_overrides_parent_when_higher(db):
     division = Division(name="Contracts", department_id=department.id)
     db.add(division)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
-    db.add(Grant(user_id=user.id, role=GrantRole.admin, division_id=division.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.manager, division_id=division.id))
     db.flush()
 
-    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.admin
+    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.manager
 
 
-def test_superadmin_bypasses_everything(db):
+def test_administrator_has_no_content_role_without_a_grant(db):
     user = make_user(db, superadmin=True)
     department = Department(name="AI & Automation")
     db.add(department)
     db.flush()
 
-    assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.admin
+    assert resolve_effective_role(db, user, Scope(department_id=department.id)) is None
+    with pytest.raises(HTTPException) as exc:
+        check_access(db, Principal(user=user), GrantRole.reader, Scope(department_id=department.id))
+    assert exc.value.status_code == 403
 
 
 def test_check_access_raises_403_without_grant(db):
@@ -151,7 +154,7 @@ def test_check_access_raises_403_without_grant(db):
     db.flush()
 
     with pytest.raises(HTTPException) as exc_info:
-        check_access(db, Principal(user=user), GrantRole.viewer, Scope(department_id=department.id))
+        check_access(db, Principal(user=user), GrantRole.reader, Scope(department_id=department.id))
     assert exc_info.value.status_code == 403
 
 
@@ -165,7 +168,7 @@ def test_list_accessible_scope_ids_includes_inherited_divisions(db):
     db.add_all([div_a, div_b])
     db.flush()
     db.add(Grant(user_id=user.id, role=GrantRole.editor, department_id=department.id))
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, division_id=div_b.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, division_id=div_b.id))
     db.flush()
 
     dept_ids, proj_ids, div_ids = list_accessible_scope_ids(db, Principal(user=user), GrantRole.editor)
@@ -174,9 +177,13 @@ def test_list_accessible_scope_ids_includes_inherited_divisions(db):
     assert div_b.id not in div_ids  # overridden down to viewer, doesn't meet editor threshold
 
 
-def test_list_accessible_scope_ids_unrestricted_for_superadmin(db):
-    user = make_user(db, superadmin=True)
-    assert list_accessible_scope_ids(db, Principal(user=user)) is None
+def test_list_accessible_scope_ids_for_tool_wide_roles(db):
+    administrator = make_user(db, email="scopes-admin@example.com", superadmin=True)
+    assert list_accessible_scope_ids(db, Principal(user=administrator)) == (set(), set(), set())
+
+    auditor = make_user(db, email="scopes-auditor@example.com", auditor=True)
+    assert list_accessible_scope_ids(db, Principal(user=auditor)) is None  # reads everything
+    assert list_accessible_scope_ids(db, Principal(user=auditor), GrantRole.author) == (set(), set(), set())
 
 
 # --- Team-aware resolve_effective_role / list_accessible_scope_ids ---------
@@ -200,11 +207,11 @@ def test_team_and_individual_grant_combine_via_max_team_higher(db):
     db.add(department)
     db.flush()
     team = _make_team(db, "Higher Team", user)
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
-    db.add(Grant(team_id=team.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
+    db.add(Grant(team_id=team.id, role=GrantRole.manager, department_id=department.id))
     db.flush()
 
-    assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.admin
+    assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.manager
 
 
 def test_team_and_individual_grant_combine_via_max_individual_higher(db):
@@ -213,11 +220,11 @@ def test_team_and_individual_grant_combine_via_max_individual_higher(db):
     db.add(department)
     db.flush()
     team = _make_team(db, "Lower Team", user)
-    db.add(Grant(user_id=user.id, role=GrantRole.admin, department_id=department.id))
-    db.add(Grant(team_id=team.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.manager, department_id=department.id))
+    db.add(Grant(team_id=team.id, role=GrantRole.reader, department_id=department.id))
     db.flush()
 
-    assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.admin
+    assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.manager
 
 
 def test_most_specific_division_still_wins_with_team_grants(db):
@@ -230,13 +237,13 @@ def test_most_specific_division_still_wins_with_team_grants(db):
     db.flush()
     team = _make_team(db, "Division Team", user)
     db.add(Grant(user_id=user.id, role=GrantRole.editor, department_id=department.id))
-    db.add(Grant(team_id=team.id, role=GrantRole.viewer, division_id=division.id))
+    db.add(Grant(team_id=team.id, role=GrantRole.reader, division_id=division.id))
     db.flush()
 
     # Most-specific (division) still wins even though it's lower, exactly as
     # with individual grants — a team grant at the division counts the same
     # as a direct one for this override rule.
-    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.viewer
+    assert resolve_effective_role(db, user, Scope(division_id=division.id)) == GrantRole.reader
     assert resolve_effective_role(db, user, Scope(department_id=department.id)) == GrantRole.editor
 
 
@@ -246,11 +253,11 @@ def test_list_accessible_scope_ids_max_combines_team_and_individual(db):
     db.add(department)
     db.flush()
     team = _make_team(db, "List Max Team", user)
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
-    db.add(Grant(team_id=team.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
+    db.add(Grant(team_id=team.id, role=GrantRole.manager, department_id=department.id))
     db.flush()
 
-    dept_ids, _, _ = list_accessible_scope_ids(db, Principal(user=user), GrantRole.admin)
+    dept_ids, _, _ = list_accessible_scope_ids(db, Principal(user=user), GrantRole.manager)
     assert department.id in dept_ids  # only reachable if the two grants were MAX-combined, not just the individual one
 
 
@@ -264,7 +271,7 @@ def test_owner_always_has_full_control_with_zero_grants(db):
     db.flush()
     document = _make_document(db, department_id=department.id, owner_id=owner.id)
 
-    assert resolve_document_role(db, Principal(user=owner), document) == GrantRole.admin
+    assert resolve_document_role(db, Principal(user=owner), document) == GrantRole.manager
 
 
 def test_resolve_document_role_denies_when_nothing_applies(db):
@@ -276,9 +283,9 @@ def test_resolve_document_role_denies_when_nothing_applies(db):
 
     assert resolve_document_role(db, Principal(user=user), document) is None
     with pytest.raises(HTTPException) as exc_info:
-        check_document_access(db, Principal(user=user), GrantRole.viewer, document)
+        check_document_access(db, Principal(user=user), GrantRole.reader, document)
     assert exc_info.value.status_code == 403
-    assert has_document_access(db, Principal(user=user), GrantRole.viewer, document) is False
+    assert has_document_access(db, Principal(user=user), GrantRole.reader, document) is False
 
 
 def test_document_share_is_additive_and_never_downgrades(db):
@@ -290,7 +297,7 @@ def test_document_share_is_additive_and_never_downgrades(db):
     document = _make_document(db, department_id=department.id)
     db.flush()
     sharer = make_user(db, email="sharer@example.com")
-    db.add(DocumentShare(document_id=document.id, user_id=user.id, role=GrantRole.viewer, created_by=sharer.id))
+    db.add(DocumentShare(document_id=document.id, user_id=user.id, role=GrantRole.reader, created_by=sharer.id))
     db.flush()
 
     # A lower-role share must not downgrade the editor access already held
@@ -319,10 +326,10 @@ def test_document_share_via_team_gives_exactly_shared_role(db):
     document = _make_document(db, department_id=department.id)
     team = _make_team(db, "Share Team", user)
     sharer = make_user(db, email="sharer3@example.com")
-    db.add(DocumentShare(document_id=document.id, team_id=team.id, role=GrantRole.uploader, created_by=sharer.id))
+    db.add(DocumentShare(document_id=document.id, team_id=team.id, role=GrantRole.author, created_by=sharer.id))
     db.flush()
 
-    assert resolve_document_role(db, Principal(user=user), document) == GrantRole.uploader
+    assert resolve_document_role(db, Principal(user=user), document) == GrantRole.author
 
 
 def test_filter_documents_by_access_surfaces_owned_and_shared_documents(db):
@@ -334,7 +341,7 @@ def test_filter_documents_by_access_surfaces_owned_and_shared_documents(db):
     shared_doc = _make_document(db, department_id=hidden_department.id, title="Shared")
     unreachable_doc = _make_document(db, department_id=hidden_department.id, title="Unreachable")
     sharer = make_user(db, email="sharer4@example.com")
-    db.add(DocumentShare(document_id=shared_doc.id, user_id=user.id, role=GrantRole.viewer, created_by=sharer.id))
+    db.add(DocumentShare(document_id=shared_doc.id, user_id=user.id, role=GrantRole.reader, created_by=sharer.id))
     db.commit()
 
     results = filter_documents_by_access(db.query(Document), Principal(user=user), db).all()
@@ -351,7 +358,7 @@ def test_filter_documents_by_access_respects_min_role_for_shares(db):
     db.flush()
     low_share_doc = _make_document(db, department_id=department.id, title="LowShare")
     sharer = make_user(db, email="sharer5@example.com")
-    db.add(DocumentShare(document_id=low_share_doc.id, user_id=user.id, role=GrantRole.viewer, created_by=sharer.id))
+    db.add(DocumentShare(document_id=low_share_doc.id, user_id=user.id, role=GrantRole.reader, created_by=sharer.id))
     db.commit()
 
     results = filter_documents_by_access(db.query(Document), Principal(user=user), db, min_role=GrantRole.editor).all()

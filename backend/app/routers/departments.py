@@ -12,9 +12,9 @@ from app.schemas.org import DepartmentCreate, DepartmentOut, DepartmentUpdate
 router = APIRouter(prefix="/api/departments", tags=["departments"])
 
 
-def _require_superadmin(current_user: User):
-    if not current_user.is_superadmin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Superadmin only")
+def _require_administrator(current_user: User):
+    if not current_user.is_administrator:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrators only")
 
 
 @router.get("", response_model=list[DepartmentOut], dependencies=[Depends(get_principal)])
@@ -24,7 +24,7 @@ def list_departments(db: Session = Depends(get_db)):
 
 @router.post("", response_model=DepartmentOut)
 def create_department(payload: DepartmentCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     department = Department(name=payload.name, description=payload.description)
     db.add(department)
     try:
@@ -51,7 +51,7 @@ def update_department(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     department = db.get(Department, department_id)
     if not department:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Department not found")
@@ -66,7 +66,7 @@ def update_department(
 
 @router.delete("/{department_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_department(department_id: uuid.UUID, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     department = db.get(Department, department_id)
     if not department:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Department not found")

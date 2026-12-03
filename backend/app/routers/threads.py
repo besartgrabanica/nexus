@@ -52,13 +52,13 @@ def _get_document_or_404(db: Session, document_id: uuid.UUID) -> Document:
 
 
 def _can_manage_thread(principal: Principal, thread: Thread) -> bool:
-    return principal.is_superadmin or (principal.user is not None and thread.created_by == principal.user.id)
+    return principal.user is not None and thread.created_by == principal.user.id
 
 
 def _require_manage(principal: Principal, thread: Thread) -> None:
     if not _can_manage_thread(principal, thread):
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Only the thread's creator or a Superadmin can do this"
+            status_code=status.HTTP_403_FORBIDDEN, detail="Only the thread's creator can do this"
         )
 
 
@@ -87,7 +87,7 @@ def create_thread(
     documents = []
     for document_id in payload.document_ids:
         document = _get_document_or_404(db, document_id)
-        check_document_access(db, principal, GrantRole.viewer, document)
+        check_document_access(db, principal, GrantRole.reader, document)
         documents.append(document)
 
     for user_id in payload.participant_user_ids:
@@ -137,7 +137,7 @@ def update_thread(
     thread_id: uuid.UUID, payload: ThreadUpdate, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)
 ):
     thread = _get_thread_or_404(db, thread_id)
-    check_thread_access(db, principal, thread)
+    check_thread_access(db, principal, thread, write=True)
     _require_manage(principal, thread)
     if payload.title is not None:
         thread.title = payload.title
@@ -156,10 +156,10 @@ def add_thread_document(
     db: Session = Depends(get_db),
 ):
     thread = _get_thread_or_404(db, thread_id)
-    check_thread_access(db, principal, thread)
+    check_thread_access(db, principal, thread, write=True)
     _require_manage(principal, thread)
     document = _get_document_or_404(db, payload.document_id)
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_document_access(db, principal, GrantRole.reader, document)
 
     thread_document = ThreadDocument(thread_id=thread_id, document_id=document.id, added_by=principal.user.id)
     db.add(thread_document)
@@ -177,7 +177,7 @@ def remove_thread_document(
     thread_id: uuid.UUID, thread_document_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)
 ):
     thread = _get_thread_or_404(db, thread_id)
-    check_thread_access(db, principal, thread)
+    check_thread_access(db, principal, thread, write=True)
     _require_manage(principal, thread)
     thread_document = db.get(ThreadDocument, thread_document_id)
     if thread_document is None or thread_document.thread_id != thread_id:
@@ -203,7 +203,7 @@ def add_thread_participant(
     db: Session = Depends(get_db),
 ):
     thread = _get_thread_or_404(db, thread_id)
-    check_thread_access(db, principal, thread)
+    check_thread_access(db, principal, thread, write=True)
     if principal.user is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Adding participants requires a human user")
 
@@ -231,7 +231,7 @@ def remove_thread_participant(
     thread_id: uuid.UUID, participant_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)
 ):
     thread = _get_thread_or_404(db, thread_id)
-    check_thread_access(db, principal, thread)
+    check_thread_access(db, principal, thread, write=True)
     _require_manage(principal, thread)
     participant = db.get(ThreadParticipant, participant_id)
     if participant is None or participant.thread_id != thread_id:
@@ -269,7 +269,7 @@ def create_thread_message(
     db: Session = Depends(get_db),
 ):
     thread = _get_thread_or_404(db, thread_id)
-    check_thread_access(db, principal, thread)
+    check_thread_access(db, principal, thread, write=True)
     if principal.user is None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Posting messages requires a human user")
 

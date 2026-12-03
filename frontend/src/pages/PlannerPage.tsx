@@ -6,6 +6,7 @@ import { TaskListView } from '@/components/planner/TaskListView'
 import { ScopePicker } from '@/components/org/ScopePicker'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
+import { PageHeader } from '@/components/layout/PageHeader'
 import { usePlannerScopeStore } from '@/store/plannerScope'
 import type { PlannerTask } from '@/types'
 
@@ -37,25 +38,27 @@ export function PlannerPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold">Planner</h1>
-        <Button onClick={openCreate} disabled={!scope}>
-          <Plus className="w-4 h-4" /> New task
-        </Button>
-      </div>
+    <div>
+      <PageHeader
+        title="Planner"
+        actions={
+          <Button onClick={openCreate} disabled={!scope}>
+            <Plus className="w-4 h-4" /> New task
+          </Button>
+        }
+      />
 
-      <Card className="p-4 mb-4">
-        <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Scope</div>
-        <div className="max-w-md">
+      <div className="filter-bar">
+        <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Scope</span>
+        <div className="w-full max-w-md">
           <ScopePicker value={scope} onChange={setScope} />
         </div>
-      </Card>
+      </div>
 
       {!scope ? (
-        <div className="p-8 text-center text-sm text-muted-foreground">Select a scope above to see its tasks.</div>
+        <Card className="empty-state">Select a scope above to see its tasks.</Card>
       ) : isLoading ? (
-        <div className="p-8 text-center text-sm text-muted-foreground">Loading…</div>
+        <Card className="empty-state">Loading…</Card>
       ) : (
         <Card>
           <TaskListView tasks={tasks} onTaskClick={openEdit} onAddSubtask={openSubtask} />

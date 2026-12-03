@@ -14,6 +14,10 @@ export function spacePath(scope: ScopeRef) {
   return `/wiki/space/${scope.type}/${scope.id}`
 }
 
+export function templatesPath(scope: ScopeRef | null) {
+  return scope ? `/wiki/templates?type=${scope.type}&id=${scope.id}` : '/wiki/templates'
+}
+
 export function findSpace(spaces: WikiSpace[], scope: ScopeRef | null) {
   if (!scope) return undefined
   return spaces.find((s) => s.type === scope.type && s.id === scope.id)
@@ -103,4 +107,29 @@ export function apiErrorDetail(error: unknown, fallback: string): string {
 
 export function apiErrorStatus(error: unknown): number | undefined {
   return (error as { response?: { status?: number } })?.response?.status
+}
+
+/** Status, code and message of a failed request whose answer was asked for
+ * as a file (blob) — the JSON error body has to be decoded first. */
+export async function fileErrorInfo(error: unknown): Promise<{ status?: number; code?: string; message?: string }> {
+  const response = (error as { response?: { status?: number; data?: unknown } })?.response
+  if (!response) return {}
+  let data: unknown = response.data
+  try {
+    if (data instanceof Blob) data = JSON.parse(await data.text())
+    else if (typeof data === 'string') data = JSON.parse(data)
+  } catch {
+    return { status: response.status }
+  }
+  const detail = (data as { detail?: unknown } | null)?.detail
+  if (typeof detail === 'string') return { status: response.status, message: detail }
+  if (detail && typeof detail === 'object') {
+    const { code, message } = detail as { code?: unknown; message?: unknown }
+    return {
+      status: response.status,
+      code: typeof code === 'string' ? code : undefined,
+      message: typeof message === 'string' ? message : undefined,
+    }
+  }
+  return { status: response.status }
 }

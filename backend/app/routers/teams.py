@@ -12,9 +12,9 @@ from app.schemas.team import TeamCreate, TeamMemberAdd, TeamMemberOut, TeamOut, 
 router = APIRouter(prefix="/api/teams", tags=["teams"])
 
 
-def _require_superadmin(current_user: User):
-    if not current_user.is_superadmin:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Superadmin only")
+def _require_administrator(current_user: User):
+    if not current_user.is_administrator:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrators only")
 
 
 def _member_out(membership: TeamMembership) -> TeamMemberOut:
@@ -31,7 +31,7 @@ def list_teams(db: Session = Depends(get_db)):
 
 @router.post("", response_model=TeamOut)
 def create_team(payload: TeamCreate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     team = Team(name=payload.name, description=payload.description)
     db.add(team)
     try:
@@ -55,7 +55,7 @@ def get_team(team_id: uuid.UUID, db: Session = Depends(get_db)):
 def update_team(
     team_id: uuid.UUID, payload: TeamUpdate, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     team = db.get(Team, team_id)
     if not team:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
@@ -70,7 +70,7 @@ def update_team(
 
 @router.delete("/{team_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_team(team_id: uuid.UUID, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     team = db.get(Team, team_id)
     if not team:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
@@ -91,7 +91,7 @@ def list_team_members(team_id: uuid.UUID, db: Session = Depends(get_db)):
 def add_team_member(
     team_id: uuid.UUID, payload: TeamMemberAdd, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     team = db.get(Team, team_id)
     if not team:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
@@ -111,7 +111,7 @@ def add_team_member(
 def remove_team_member(
     team_id: uuid.UUID, user_id: uuid.UUID, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
-    _require_superadmin(current_user)
+    _require_administrator(current_user)
     membership = db.query(TeamMembership).filter_by(team_id=team_id, user_id=user_id).first()
     if membership:
         db.delete(membership)

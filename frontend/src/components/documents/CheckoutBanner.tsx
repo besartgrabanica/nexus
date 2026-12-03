@@ -1,3 +1,4 @@
+import { Alert } from '@/components/ui/Alert'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Lock, LockOpen } from 'lucide-react'
 import api from '@/lib/api'
@@ -34,23 +35,26 @@ export function CheckoutBanner({ documentId }: { documentId: string }) {
 
   if (!status.checked_out) {
     return (
-      <div className="flex items-center justify-between px-4 py-2.5 mb-4 rounded-lg border border-border bg-muted/30 text-sm">
-        <span className="text-muted-foreground">Not checked out — anyone with edit access can upload a new version.</span>
-        <Button size="sm" variant="outline" onClick={() => checkoutMutation.mutate()} loading={checkoutMutation.isPending}>
-          <Lock className="w-3.5 h-3.5" /> Check out
-        </Button>
-      </div>
+      <Alert variant="info" className="mb-4 items-center">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <span>Not checked out — anyone with edit access can upload a new version.</span>
+          <Button size="sm" variant="outline" onClick={() => checkoutMutation.mutate()} loading={checkoutMutation.isPending}>
+            <Lock className="w-3.5 h-3.5" /> Check out
+          </Button>
+        </div>
+      </Alert>
     )
   }
 
   return (
-    <div className="flex items-center justify-between px-4 py-2.5 mb-4 rounded-lg border border-warning/40 bg-warning/10 text-sm">
+    <Alert variant="warning" className="mb-4 items-center">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
       <span>
         {status.is_mine ? (
           <>Checked out by you{status.checked_out_at && ` at ${formatDateTime(status.checked_out_at)}`}.</>
         ) : (
           <>
-            Checked out by <span className="font-medium">{status.checked_out_by_email}</span>
+            Checked out by <span className="font-semibold text-heading">{status.checked_out_by_email}</span>
             {status.checked_out_at && ` at ${formatDateTime(status.checked_out_at)}`} — new versions are blocked until checked in.
           </>
         )}
@@ -60,6 +64,7 @@ export function CheckoutBanner({ documentId }: { documentId: string }) {
           <LockOpen className="w-3.5 h-3.5" /> Check in
         </Button>
       )}
-    </div>
+      </div>
+    </Alert>
   )
 }

@@ -17,7 +17,7 @@ def test_subscribe_and_unsubscribe(client, db):
     department = Department(name="SubDept1")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 
@@ -43,7 +43,7 @@ def test_duplicate_subscription_returns_409(client, db):
     department = Department(name="SubDept2")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 
@@ -61,7 +61,7 @@ def test_event_notifies_subscriber_not_actor(client, db, caplog):
     department = Department(name="SubDept3")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=subscriber.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=subscriber.id, role=GrantRole.reader, department_id=department.id))
     db.add(Grant(user_id=actor.id, role=GrantRole.editor, department_id=department.id))
     db.commit()
 
@@ -86,8 +86,8 @@ def test_folder_subscription_is_recursive(client, db, caplog):
     department = Department(name="SubDept4")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
-    db.add(Grant(user_id=subscriber.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
+    db.add(Grant(user_id=subscriber.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 

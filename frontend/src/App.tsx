@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuthStore } from '@/store/auth'
 import { Layout } from '@/components/layout/Layout'
 import { LoginPage } from '@/pages/LoginPage'
+import { SsoCallbackPage } from '@/pages/SsoCallbackPage'
 import { ForgotPasswordPage } from '@/pages/ForgotPasswordPage'
 import { ResetPasswordPage } from '@/pages/ResetPasswordPage'
 import { AcceptInvitePage } from '@/pages/AcceptInvitePage'
@@ -23,12 +24,17 @@ import { PlannerCalendarPage } from '@/pages/PlannerCalendarPage'
 import { PlannerGanttPage } from '@/pages/PlannerGanttPage'
 import { PlannerRaciPage } from '@/pages/PlannerRaciPage'
 import { PlaneConnectionPage } from '@/pages/PlaneConnectionPage'
+import { SharedWithMePage } from '@/pages/SharedWithMePage'
+import { ManageAccessPage } from '@/pages/ManageAccessPage'
+import { AccessDirectoryPage } from '@/pages/AccessDirectoryPage'
+import { AccessLogPage } from '@/pages/AccessLogPage'
 import { UsersPage } from '@/pages/UsersPage'
 import { WikiHomePage } from '@/pages/WikiHomePage'
 import { WikiSpacePage } from '@/pages/WikiSpacePage'
 import { WikiPageView } from '@/pages/WikiPageView'
 import { WikiEditPage } from '@/pages/WikiEditPage'
 import { WikiHistoryPage } from '@/pages/WikiHistoryPage'
+import { WikiTemplateEditPage, WikiTemplatesPage } from '@/pages/WikiTemplatesPage'
 import { Toaster } from '@/components/ui/Toaster'
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -48,6 +54,7 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/sso/callback" element={<SsoCallbackPage />} />
         <Route path="/share/:token" element={<SharedDocumentPage />} />
         <Route path="/invite/:token" element={<AcceptInvitePage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -64,9 +71,15 @@ export default function App() {
           <Route path="home" element={<HomePage />} />
           <Route path="documents" element={<DocumentsPage />} />
           <Route path="documents/:documentId" element={<DocumentDetailPage />} />
+          <Route path="shared" element={<SharedWithMePage />} />
+          <Route path="access" element={<AccessDirectoryPage />} />
+          <Route path="access/:kind/:id" element={<ManageAccessPage />} />
           <Route path="wiki" element={<WikiHomePage />} />
           <Route path="wiki/new" element={<WikiEditPage />} />
           <Route path="wiki/space/:scopeType/:scopeId" element={<WikiSpacePage />} />
+          <Route path="wiki/templates" element={<WikiTemplatesPage />} />
+          <Route path="wiki/templates/new" element={<WikiTemplateEditPage />} />
+          <Route path="wiki/templates/:templateId/edit" element={<WikiTemplateEditPage />} />
           <Route path="wiki/:pageId" element={<WikiPageView />} />
           <Route path="wiki/:pageId/edit" element={<WikiEditPage />} />
           <Route path="wiki/:pageId/history" element={<WikiHistoryPage />} />
@@ -84,6 +97,7 @@ export default function App() {
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="teams" element={<TeamsPage />} />
           <Route path="users" element={<UsersPage />} />
+          <Route path="access-log" element={<AccessLogPage />} />
         </Route>
       </Routes>
       <Toaster />

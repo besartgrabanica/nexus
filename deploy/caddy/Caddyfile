@@ -1,0 +1,34 @@
+# HTTPS front door for Nexus. Terminates TLS and forwards everything to the
+# frontend container's nginx, which serves the app and proxies /api, /wopi
+# and Collabora. Plain HTTP on :80 is redirected to HTTPS automatically.
+#
+# Both settings come from the root .env (see .env.example):
+#
+#   NEXUS_DOMAIN  the hostname people type, e.g. nexus.example.com
+#   NEXUS_TLS     where the certificate comes from:
+#       internal                         Caddy's own local CA (default) — encrypted,
+#                                        but browsers warn until that CA is trusted
+#       you@example.com                  a free public certificate from Let's Encrypt,
+#                                        auto-renewed; needs public DNS for
+#                                        NEXUS_DOMAIN and ports 80/443 reachable
+#       /certs/fullchain.pem /certs/privkey.pem
+#                                        your own certificate (e.g. from the company
+#                                        CA), read from NEXUS_TLS_CERT_DIR
+
+{$NEXUS_DOMAIN:localhost} {
+	tls {$NEXUS_TLS:internal}
+
+	encode zstd gzip
+
+	header {
+		# Browsers that have connected once over valid HTTPS refuse plain HTTP for a year.
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Caddy sets X-Forwarded-For/-Proto/-Host itself and discards any a client
+	# sent, so the app behind it can trust them.
+	reverse_proxy frontend:80
+}

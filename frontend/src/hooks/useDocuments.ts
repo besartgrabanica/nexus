@@ -24,6 +24,8 @@ export function useDocument(id: string | undefined) {
     queryKey: ['document', id],
     queryFn: async () => (await api.get<Document>(`/documents/${id}`)).data,
     enabled: Boolean(id),
+    // "No access" and "not found" are answers, not glitches worth retrying.
+    retry: (count, error: any) => ![403, 404].includes(error?.response?.status) && count < 2,
   })
 }
 

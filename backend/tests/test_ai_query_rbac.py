@@ -108,7 +108,7 @@ def test_division_inherits_department_grant(client, db):
     db.flush()
     division = Division(name="InheritDiv", department_id=department.id)
     db.add(division)
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
     _seed_chunk(db, division_id=division.id, title="Division Doc")
 
@@ -140,8 +140,9 @@ def test_department_grant_does_not_leak_into_m2m_linked_project(client, db):
     assert "Linked Project Doc" not in titles
 
 
-def test_superadmin_bypasses_everything(client, db):
-    superadmin = make_user(db, email="superadmin-ai@example.com", superadmin=True)
+def test_administrator_gets_nothing_and_auditor_everything(client, db):
+    administrator = make_user(db, email="superadmin-ai@example.com", superadmin=True)
+    auditor = make_user(db, email="auditor-ai@example.com", auditor=True)
     department = Department(name="SuperDept")
     db.add(department)
     db.flush()
@@ -149,10 +150,11 @@ def test_superadmin_bypasses_everything(client, db):
     db.commit()
 
     _override_providers()
-    resp = client.post("/api/ai/query", json={"question": "anything?"}, headers=auth_headers(superadmin))
+    resp = client.post("/api/ai/query", json={"question": "anything?"}, headers=auth_headers(administrator))
+    assert "Ungranted Doc" not in {c["document_title"] for c in resp.json()["citations"]}
 
-    titles = {c["document_title"] for c in resp.json()["citations"]}
-    assert "Ungranted Doc" in titles
+    resp = client.post("/api/ai/query", json={"question": "anything?"}, headers=auth_headers(auditor))
+    assert "Ungranted Doc" in {c["document_title"] for c in resp.json()["citations"]}
 
 
 def test_service_principal_bypasses_everything(client, db):
@@ -178,7 +180,7 @@ def test_soft_deleted_document_never_retrieved(client, db):
     department = Department(name="SoftDeleteDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.admin, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.manager, department_id=department.id))
     db.commit()
     _seed_chunk(db, department_id=department.id, title="Deleted Doc", deleted=True)
 
@@ -193,7 +195,7 @@ def test_stale_provider_chunks_excluded_mid_backfill(client, db):
     department = Department(name="StaleDept")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
     # Fully accessible, but embedded under a provider that isn't the active one.
     _seed_chunk(db, department_id=department.id, title="Stale Doc", embedded_provider="old-provider", embedded_model="old-model")
@@ -210,7 +212,7 @@ def test_scope_narrowing_cannot_escalate_access(client, db):
     other_project = Project(name="OtherProject")
     db.add_all([allowed_dept, other_project])
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=allowed_dept.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=allowed_dept.id))
     db.commit()
     _seed_chunk(db, project_id=other_project.id, title="Other Project Doc")
 
@@ -232,7 +234,7 @@ def test_ai_query_is_rbac_filtered_end_to_end(client, db):
     hidden_dept = Department(name="HiddenDept")
     db.add_all([visible_dept, hidden_dept])
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=visible_dept.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=visible_dept.id))
     db.commit()
     _seed_chunk(db, department_id=visible_dept.id, title="Visible Match", content="unique_ai_query_token content")
     _seed_chunk(db, department_id=hidden_dept.id, title="Hidden Match", content="unique_ai_query_token content")

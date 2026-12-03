@@ -49,23 +49,24 @@ export function CalendarView({ tasks, onTaskClick }: CalendarViewProps) {
   return (
     <div>
       <div className="flex items-center justify-between px-1 pb-3">
-        <h3 className="font-semibold text-sm">{format(month, 'MMMM yyyy')}</h3>
+        <h3 className="font-semibold text-[0.95rem]">{format(month, 'MMMM yyyy')}</h3>
         <div className="flex gap-1">
-          <Button variant="outline" size="icon" onClick={() => setMonth((m) => subMonths(m, 1))}>
+          <Button variant="secondary" size="icon" aria-label="Previous month" onClick={() => setMonth((m) => subMonths(m, 1))}>
             <ChevronLeft className="w-4 h-4" />
           </Button>
-          <Button variant="outline" size="sm" onClick={() => setMonth(startOfMonth(new Date()))}>
+          <Button variant="secondary" onClick={() => setMonth(startOfMonth(new Date()))}>
             Today
           </Button>
-          <Button variant="outline" size="icon" onClick={() => setMonth((m) => addMonths(m, 1))}>
+          <Button variant="secondary" size="icon" aria-label="Next month" onClick={() => setMonth((m) => addMonths(m, 1))}>
             <ChevronRight className="w-4 h-4" />
           </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-7 border-t border-l border-border">
+      <div className="overflow-x-auto">
+      <div className="grid grid-cols-7 border-t border-l border-border min-w-[40rem]">
         {WEEKDAY_LABELS.map((label) => (
-          <div key={label} className="border-r border-b border-border px-2 py-1.5 text-xs font-bold uppercase text-muted-foreground">
+          <div key={label} className="border-r border-b-2 border-border bg-muted px-2 py-2 text-xs font-semibold uppercase tracking-[0.04em] text-muted-foreground">
             {label}
           </div>
         ))}
@@ -76,11 +77,17 @@ export function CalendarView({ tasks, onTaskClick }: CalendarViewProps) {
             <div
               key={key}
               className={cn(
-                'border-r border-b border-border min-h-24 p-1.5 align-top',
-                !isSameMonth(day, month) && 'bg-muted/40',
+                'border-r border-b border-border min-h-24 p-1.5 align-top min-w-0',
+                !isSameMonth(day, month) && 'bg-muted/50',
+                isToday(day) && 'bg-primary-light',
               )}
             >
-              <div className={cn('text-xs mb-1', isToday(day) ? 'font-bold text-primary' : 'text-muted-foreground')}>
+              <div className={cn(
+                  'text-xs mb-1 tabular-nums',
+                  isToday(day)
+                    ? 'inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-full bg-primary text-white font-bold'
+                    : 'text-muted-foreground',
+                )}>
                 {format(day, 'd')}
               </div>
               <div className="space-y-1">
@@ -88,7 +95,7 @@ export function CalendarView({ tasks, onTaskClick }: CalendarViewProps) {
                   <button
                     key={task.id}
                     onClick={() => onTaskClick(task)}
-                    className="w-full text-left px-1.5 py-0.5 rounded bg-accent hover:bg-accent/70 text-xs truncate flex items-center gap-1"
+                    className="w-full text-left px-1.5 py-0.5 rounded border border-border bg-card hover:border-primary text-xs text-foreground truncate flex items-center gap-1.5"
                     title={task.title}
                   >
                     <span className={cn('w-1.5 h-1.5 rounded-full shrink-0', statusDotClass(task.status))} />
@@ -99,6 +106,7 @@ export function CalendarView({ tasks, onTaskClick }: CalendarViewProps) {
             </div>
           )
         })}
+      </div>
       </div>
     </div>
   )
@@ -111,7 +119,7 @@ function statusDotClass(status: PlannerTask['status']): string {
     case 'blocked':
       return 'bg-destructive'
     case 'in_progress':
-      return 'bg-primary'
+      return 'bg-brand'
     default:
       return 'bg-muted-foreground'
   }

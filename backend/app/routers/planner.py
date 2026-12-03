@@ -55,7 +55,7 @@ def _ancestor_ids(db: Session, task: PlannerTask) -> set[uuid.UUID]:
 @router.post("/tasks", response_model=PlannerTaskOut)
 def create_task(payload: PlannerTaskCreate, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     scope = Scope(department_id=payload.department_id, project_id=payload.project_id, division_id=payload.division_id)
-    check_access(db, principal, GrantRole.uploader, scope)
+    check_access(db, principal, GrantRole.author, scope)
 
     if payload.parent_task_id is not None:
         parent = _get_task_or_404(db, payload.parent_task_id)
@@ -69,7 +69,7 @@ def create_task(payload: PlannerTaskCreate, principal: Principal = Depends(get_p
     documents = []
     for document_id in payload.document_ids:
         document = _get_document_or_404(db, document_id)
-        check_document_access(db, principal, GrantRole.viewer, document)
+        check_document_access(db, principal, GrantRole.reader, document)
         documents.append(document)
 
     for assignee in payload.assignees:
@@ -147,7 +147,7 @@ def list_tasks(
     if document_id:
         query = query.join(PlannerTaskDocument).filter(PlannerTaskDocument.document_id == document_id)
 
-    accessible = list_accessible_scope_ids(db, principal, GrantRole.viewer)
+    accessible = list_accessible_scope_ids(db, principal, GrantRole.reader)
     if accessible is not None:
         department_ids, project_ids, division_ids = accessible
         query = query.filter(
@@ -164,7 +164,7 @@ def list_tasks(
 @router.get("/tasks/{task_id}", response_model=PlannerTaskOut)
 def get_task(task_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     task = _get_task_or_404(db, task_id)
-    check_access(db, principal, GrantRole.viewer, _task_scope(task))
+    check_access(db, principal, GrantRole.reader, _task_scope(task))
     return task
 
 
@@ -225,7 +225,7 @@ def delete_task(task_id: uuid.UUID, principal: Principal = Depends(get_principal
 @router.get("/tasks/{task_id}/documents", response_model=list[PlannerTaskDocumentOut])
 def list_task_documents(task_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     task = _get_task_or_404(db, task_id)
-    check_access(db, principal, GrantRole.viewer, _task_scope(task))
+    check_access(db, principal, GrantRole.reader, _task_scope(task))
     return db.query(PlannerTaskDocument).filter(PlannerTaskDocument.task_id == task_id).order_by(PlannerTaskDocument.created_at).all()
 
 
@@ -239,7 +239,7 @@ def add_task_document(
     task = _get_task_or_404(db, task_id)
     check_access(db, principal, GrantRole.editor, _task_scope(task))
     document = _get_document_or_404(db, payload.document_id)
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_document_access(db, principal, GrantRole.reader, document)
 
     added_by = principal.user.id if principal.user is not None else None
     if added_by is None:
@@ -272,7 +272,7 @@ def remove_task_document(
 @router.get("/tasks/{task_id}/assignees", response_model=list[PlannerTaskAssigneeOut])
 def list_task_assignees(task_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     task = _get_task_or_404(db, task_id)
-    check_access(db, principal, GrantRole.viewer, _task_scope(task))
+    check_access(db, principal, GrantRole.reader, _task_scope(task))
     return (
         db.query(PlannerTaskAssignee)
         .filter(PlannerTaskAssignee.task_id == task_id)

@@ -5,7 +5,7 @@ export const Input = forwardRef<HTMLInputElement, React.ComponentProps<'input'>>
   <input
     ref={ref}
     className={cn(
-      'w-full h-9 px-3 rounded-md border border-input text-sm bg-card focus:outline-none focus:ring-2 focus:ring-ring',
+      'form-control',
       className,
     )}
     {...props}
@@ -18,7 +18,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, React.ComponentProps<'te
     <textarea
       ref={ref}
       className={cn(
-        'w-full px-3 py-2 rounded-md border border-input text-sm bg-card focus:outline-none focus:ring-2 focus:ring-ring',
+        'form-control py-2',
         className,
       )}
       {...props}
@@ -32,7 +32,7 @@ export const Select = forwardRef<HTMLSelectElement, React.ComponentProps<'select
     <select
       ref={ref}
       className={cn(
-        'w-full h-9 px-3 rounded-md border border-input text-sm bg-card focus:outline-none focus:ring-2 focus:ring-ring',
+        'form-control',
         className,
       )}
       {...props}

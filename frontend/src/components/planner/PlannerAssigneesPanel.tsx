@@ -109,11 +109,11 @@ export function PlannerAssigneesPanel({ taskId, localAssignees = [], onLocalAssi
       <div className="space-y-1.5">
         {live &&
           liveAssignees.map((assignee) => (
-            <div key={assignee.id} className="flex items-center justify-between px-3 py-2 rounded-md border border-border text-sm">
+            <div key={assignee.id} className="flex items-center justify-between gap-3 px-3 py-2 rounded-md border border-border text-sm">
               <span>{assignee.team_id ? `${assignee.team_name ?? assignee.team_id} (team)` : assignee.user_email}</span>
               <div className="flex items-center gap-2">
                 <Badge variant={RACI_VARIANT[assignee.raci_role]}>{assignee.raci_role}</Badge>
-                <button onClick={() => removeMutation.mutate(assignee.id)} className="text-muted-foreground hover:text-destructive">
+                <button onClick={() => removeMutation.mutate(assignee.id)} className="shrink-0 p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -121,11 +121,11 @@ export function PlannerAssigneesPanel({ taskId, localAssignees = [], onLocalAssi
           ))}
         {!live &&
           localAssignees.map((assignee, index) => (
-            <div key={`${assignee.user_id ?? assignee.team_id}`} className="flex items-center justify-between px-3 py-2 rounded-md border border-border text-sm">
+            <div key={`${assignee.user_id ?? assignee.team_id}`} className="flex items-center justify-between gap-3 px-3 py-2 rounded-md border border-border text-sm">
               <span>{assignee.team_id ? `${assignee.label} (team)` : assignee.label}</span>
               <div className="flex items-center gap-2">
                 <Badge variant={RACI_VARIANT[assignee.raci_role]}>{assignee.raci_role}</Badge>
-                <button type="button" onClick={() => removeLocal(index)} className="text-muted-foreground hover:text-destructive">
+                <button type="button" onClick={() => removeLocal(index)} className="shrink-0 p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10">
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -141,8 +141,10 @@ export function PlannerAssigneesPanel({ taskId, localAssignees = [], onLocalAssi
           type="button"
           onClick={() => setPrincipalType('user')}
           className={cn(
-            'text-xs px-2 py-1 rounded-md font-medium',
-            principalType === 'user' ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-accent',
+            'text-xs px-2.5 py-1 rounded font-medium border transition-colors',
+            principalType === 'user'
+              ? 'bg-primary border-primary text-white'
+              : 'border-border text-muted-foreground hover:bg-accent hover:text-heading',
           )}
         >
           Person
@@ -151,8 +153,10 @@ export function PlannerAssigneesPanel({ taskId, localAssignees = [], onLocalAssi
           type="button"
           onClick={() => setPrincipalType('team')}
           className={cn(
-            'text-xs px-2 py-1 rounded-md font-medium',
-            principalType === 'team' ? 'bg-primary text-white' : 'text-muted-foreground hover:bg-accent',
+            'text-xs px-2.5 py-1 rounded font-medium border transition-colors',
+            principalType === 'team'
+              ? 'bg-primary border-primary text-white'
+              : 'border-border text-muted-foreground hover:bg-accent hover:text-heading',
           )}
         >
           Team

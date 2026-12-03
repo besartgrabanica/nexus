@@ -35,6 +35,8 @@ export function useFolder(folderId: string | null | undefined) {
     queryKey: ['folder', folderId],
     queryFn: async () => (await api.get<Folder>(`/folders/${folderId}`)).data,
     enabled: Boolean(folderId),
+    retry: (count, error: any) => ![403, 404].includes(error?.response?.status) && count < 2,
+    staleTime: 30_000,
   })
 }
 

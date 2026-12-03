@@ -33,6 +33,7 @@ class FolderOut(BaseModel):
     department_id: uuid.UUID | None
     project_id: uuid.UUID | None
     division_id: uuid.UUID | None
+    restricted: bool = False
     created_at: datetime
     updated_at: datetime
 

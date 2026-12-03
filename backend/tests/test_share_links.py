@@ -47,7 +47,7 @@ def test_share_link_creation_requires_editor(client, db):
     db.flush()
     admin = make_user(db, email="shareadmin2@example.com")
     db.add(Grant(user_id=admin.id, role=GrantRole.editor, department_id=department.id))
-    db.add(Grant(user_id=viewer.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=viewer.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     created = _create_document(client, auth_headers(admin), department.id)

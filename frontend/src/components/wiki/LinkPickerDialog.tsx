@@ -68,9 +68,9 @@ export function LinkPickerDialog({
       />
       <div className="mt-3 max-h-80 overflow-y-auto border border-border rounded-md">
         {isLoading ? (
-          <p className="p-4 text-sm text-muted-foreground">Loading…</p>
+          <p className="empty-state">Loading…</p>
         ) : results.length === 0 ? (
-          <p className="p-4 text-sm text-muted-foreground">
+          <p className="empty-state">
             {mode === 'page' ? 'No pages match.' : 'No documents match.'}
           </p>
         ) : (
@@ -80,11 +80,11 @@ export function LinkPickerDialog({
                 <button
                   type="button"
                   onClick={() => onPick({ title: result.title, href: result.href })}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-accent border-b border-border last:border-b-0"
+                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-muted border-b border-border last:border-b-0"
                 >
                   <Icon className="w-4 h-4 text-muted-foreground shrink-0" />
                   <span className="flex-1 min-w-0">
-                    <span className="block text-sm truncate">{result.title}</span>
+                    <span className="block text-sm text-foreground truncate">{result.title}</span>
                     {result.hint && <span className="block text-xs text-muted-foreground truncate">{result.hint}</span>}
                   </span>
                 </button>

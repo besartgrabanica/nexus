@@ -12,6 +12,9 @@ from app.core.security import hash_password
 from app.database import SessionLocal
 from app.models import User
 from app.routers import (
+    access,
+    links,
+    access_log,
     admin_api_keys,
     ai_query,
     approvals,
@@ -34,11 +37,13 @@ from app.routers import (
     public_share,
     retention,
     share_links,
+    sso,
     subscriptions,
     teams,
     threads,
     users,
     wiki,
+    wiki_plus,
     wopi,
 )
 
@@ -68,11 +73,11 @@ def _seed_bootstrap_admin() -> None:
                 email=settings.NEXUS_BOOTSTRAP_ADMIN_EMAIL,
                 full_name=settings.NEXUS_BOOTSTRAP_ADMIN_NAME,
                 hashed_password=hash_password(settings.NEXUS_BOOTSTRAP_ADMIN_PASSWORD),
-                is_superadmin=True,
+                platform_role="administrator",
             )
         )
         db.commit()
-        logger.info("Created bootstrap superadmin %s", settings.NEXUS_BOOTSTRAP_ADMIN_EMAIL)
+        logger.info("Created bootstrap Administrator %s", settings.NEXUS_BOOTSTRAP_ADMIN_EMAIL)
     finally:
         db.close()
 
@@ -97,6 +102,9 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(sso.router)
+app.include_router(access_log.router)
+app.include_router(access.router)
 app.include_router(invitations.router)
 app.include_router(users.router)
 app.include_router(departments.router)
@@ -104,6 +112,7 @@ app.include_router(projects.router)
 app.include_router(divisions.router)
 app.include_router(teams.router)
 app.include_router(grants.router)
+app.include_router(links.router)  # before documents: /check-duplicate must not be taken for a document id
 app.include_router(documents.router)
 app.include_router(document_shares.router)
 app.include_router(folders.router)
@@ -124,6 +133,8 @@ app.include_router(threads.router)
 app.include_router(planner.router)
 app.include_router(plane_integration.router)
 app.include_router(wiki.router)
+app.include_router(wiki_plus.router)
+app.include_router(wiki_plus.documents_router)
 
 
 @app.get("/health")

@@ -6,6 +6,8 @@ interface AuthState {
   user: Me | null
   isLoading: boolean
   login: (email: string, password: string) => Promise<void>
+  /** Completes a single-sign-on round trip with the tokens the backend handed back. */
+  completeSso: (accessToken: string, refreshToken: string) => Promise<void>
   logout: () => void
   fetchMe: () => Promise<void>
 }
@@ -25,6 +27,20 @@ export const useAuthStore = create<AuthState>((set) => ({
     localStorage.setItem('refresh_token', data.refresh_token)
     const me = await api.get<Me>('/auth/me')
     set({ user: me.data })
+  },
+
+  completeSso: async (accessToken, refreshToken) => {
+    localStorage.setItem('access_token', accessToken)
+    localStorage.setItem('refresh_token', refreshToken)
+    try {
+      const me = await api.get<Me>('/auth/me')
+      set({ user: me.data, isLoading: false })
+    } catch (error) {
+      localStorage.removeItem('access_token')
+      localStorage.removeItem('refresh_token')
+      set({ user: null, isLoading: false })
+      throw error
+    }
   },
 
   logout: () => {
@@ -50,8 +66,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
 export function hasScopeRole(user: Me | null, minRankRole: string, scope: { type: string; id: string }): boolean {
   if (!user) return false
-  if (user.is_superadmin) return true
-  const rank: Record<string, number> = { viewer: 1, uploader: 2, editor: 3, admin: 4 }
+  const rank: Record<string, number> = { reader: 1, author: 2, editor: 3, manager: 4 }
   const grant = user.grants.find((g) => {
     if (scope.type === 'department') return g.department_id === scope.id
     if (scope.type === 'project') return g.project_id === scope.id

@@ -1,4 +1,5 @@
-export type GrantRole = 'viewer' | 'uploader' | 'editor' | 'admin'
+export type GrantRole = 'reader' | 'author' | 'editor' | 'manager'
+export type PlatformRole = 'member' | 'auditor' | 'administrator'
 export type DocumentStatus = 'draft' | 'in_review' | 'approved' | 'archived'
 
 export interface Grant {
@@ -6,9 +7,14 @@ export interface Grant {
   user_id: string | null
   team_id: string | null
   role: GrantRole
+  /** May the person take a copy (download / open the original file). */
+  can_download: boolean
   department_id: string | null
   project_id: string | null
   division_id: string | null
+  /** Set on grants placed on one folder / wiki page instead of a whole unit. */
+  folder_id?: string | null
+  wiki_page_id?: string | null
   created_at: string
 }
 
@@ -17,7 +23,7 @@ export interface User {
   email: string
   full_name: string
   is_active: boolean
-  is_superadmin: boolean
+  platform_role: PlatformRole
   created_at: string
 }
 
@@ -59,6 +65,7 @@ export interface DocumentVersion {
   mime_type: string
   checksum: string
   size_bytes: number
+  filename?: string | null
   changelog_note: string | null
   created_by: string
   created_at: string
@@ -82,6 +89,10 @@ export interface Document {
   deleted_by: string | null
   purge_after: string | null
   legal_hold: boolean
+  /** Only the people listed on the document itself get in. */
+  restricted: boolean
+  /** Set when the document is listed in a place it was linked into. */
+  link?: { id: string; max_role: GrantRole; can_download: boolean } | null
   legal_hold_reason: string | null
   legal_hold_set_by: string | null
   legal_hold_set_at: string | null
@@ -101,6 +112,7 @@ export interface Folder {
   department_id: string | null
   project_id: string | null
   division_id: string | null
+  restricted: boolean
   created_at: string
   updated_at: string
 }
@@ -380,6 +392,7 @@ export interface WikiPageNode {
   updated_by: string
   updated_at: string
   deleted_at: string | null
+  labels: string[]
 }
 
 export interface WikiPage extends WikiPageNode {
@@ -387,11 +400,99 @@ export interface WikiPage extends WikiPageNode {
   created_by: string
   created_at: string
   can_edit: boolean
+  restricted: boolean
   breadcrumb: { id: string; title: string }[]
 }
 
 export interface WikiSearchResult extends WikiPageNode {
   snippet: string | null
+}
+
+export interface WikiLabelCount {
+  label: string
+  page_count: number
+}
+
+export interface WikiComment {
+  id: string
+  page_id: string
+  parent_comment_id: string | null
+  author_id: string | null
+  author_name: string | null
+  body: string
+  created_at: string
+  edited_at: string | null
+  deleted: boolean
+  can_edit: boolean
+  can_delete: boolean
+}
+
+export interface WikiCommentThread extends WikiComment {
+  /** The text in the page this thread is about, when it was started from a selection. */
+  anchor_text: string | null
+  resolved: boolean
+  resolved_at: string | null
+  resolved_by: string | null
+  can_resolve: boolean
+  replies: WikiComment[]
+}
+
+export interface WikiTemplateSummary {
+  id: string
+  name: string
+  description: string
+  /** "global" = offered in every space; "unit" = only in its own space. */
+  scope: 'global' | 'unit'
+  department_id: string | null
+  project_id: string | null
+  division_id: string | null
+  updated_by: string
+  updated_at: string
+  can_manage: boolean
+}
+
+export interface WikiTemplate extends WikiTemplateSummary {
+  content: string
+}
+
+export interface WikiWatchStatus {
+  page_id: string
+  watching: boolean
+  include_subpages: boolean
+  /** A parent page watched "with its sub-pages", which covers this page too. */
+  inherited_from: { id: string; title: string } | null
+  effective: boolean
+}
+
+export interface WikiWatchedPage {
+  page: WikiPageNode
+  include_subpages: boolean
+  created_at: string
+}
+
+export interface WikiEmbedRef {
+  document_id: string
+  /** null = always the current version. */
+  version_number: number | null
+}
+
+export type WikiEmbedResolved =
+  | {
+      accessible: true
+      document_id: string
+      title: string
+      version_id: string
+      version_number: number
+      mime_type: string
+      size_bytes: number
+      is_current: boolean
+      can_download: boolean
+    }
+  | { accessible: false; document_id: string }
+
+export interface WikiDocumentPageRef extends WikiPageNode {
+  embedded: boolean
+  linked: boolean
 }
 
 export interface WikiRevision {
@@ -412,4 +513,85 @@ export interface WikiDiff {
   from_title: string | null
   to_title: string
   lines: { op: 'equal' | 'add' | 'remove'; text: string }[]
+}
+
+export interface AccessEvent {
+  id: string
+  event_type: string
+  actor_user_id: string | null
+  actor_label: string
+  summary: string
+  details: Record<string, unknown> | null
+  created_at: string
+}
+
+export type AccessKind = 'folder' | 'document' | 'page'
+
+/** One person or team listed on a folder, document or wiki page. */
+export interface AccessGrant {
+  id: string
+  user_id: string | null
+  team_id: string | null
+  principal_name: string
+  /** The person's e-mail address, or "Team". */
+  principal_detail: string | null
+  role: GrantRole
+  can_download: boolean
+  created_at: string | null
+}
+
+/** Who can get into one folder, document or wiki page (GET /access/{kind}/{id}). */
+export interface ItemAccess {
+  kind: AccessKind
+  id: string
+  name: string
+  restricted: boolean
+  /** Where access comes from when not restricted, e.g. `folder "Contracts"`. */
+  inherits_from: string
+  my_role: GrantRole | null
+  my_can_download: boolean
+  can_manage: boolean
+  grants: AccessGrant[]
+}
+
+export interface SharedItem {
+  kind: AccessKind
+  id: string
+  name: string
+  role: GrantRole
+  can_download: boolean
+  location: string
+  shared_at: string | null
+}
+
+export type LinkRole = 'reader' | 'author' | 'editor'
+
+/** One document shown in a second place (same file, no copy). */
+export interface DocumentLink {
+  id: string
+  document_id: string
+  folder_id: string | null
+  department_id: string | null
+  project_id: string | null
+  division_id: string | null
+  place: string
+  max_role: LinkRole
+  can_download: boolean
+  created_at: string
+}
+
+export interface DuplicateMatch {
+  document_id: string
+  title: string
+  version_number: number
+  is_current_version: boolean
+  location: string
+  can_link: boolean
+}
+
+export interface ProtectedPreviewInfo {
+  supported: boolean
+  page_count: number
+  reason: string | null
+  watermark: string | null
 }

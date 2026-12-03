@@ -35,7 +35,7 @@ def test_search_matches_content_not_just_title(client, db):
     department = Department(name="SearchDept1")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     _document_with_extracted_content(
@@ -54,7 +54,7 @@ def test_search_no_match_returns_empty(client, db):
     department = Department(name="SearchDept2")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     _document_with_extracted_content(db, department.id, title="Doc", content_text="nothing relevant here")
@@ -71,7 +71,7 @@ def test_search_is_rbac_filtered(client, db):
     hidden_dept = Department(name="SearchDeptHidden")
     db.add_all([visible_dept, hidden_dept])
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=visible_dept.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=visible_dept.id))
     db.commit()
 
     _document_with_extracted_content(db, visible_dept.id, title="Visible Match", content_text="unique_search_token")
@@ -91,7 +91,7 @@ def test_upload_with_unextractable_or_corrupt_file_still_succeeds(client, db):
     department = Department(name="SearchDept4")
     db.add(department)
     db.flush()
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
 
     metadata = {"title": "Broken PDF", "doc_type": "policy", "department_id": str(department.id)}

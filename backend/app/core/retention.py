@@ -7,8 +7,8 @@ DEFAULT_RECYCLE_BIN_RETENTION_DAYS = 30
 
 
 def assert_not_on_legal_hold(document: Document) -> None:
-    """The ONE place in the system where the standard 'superadmin/service
-    always bypasses checks' rule does not apply. Legal hold must block
+    """The ONE place in the system where the standard 'service keys
+    bypass checks' rule does not apply. Legal hold must block
     deletion unconditionally — call this before any RBAC bypass logic runs,
     for every deletion path (manual delete_document, the purge_recycle_bin
     script, and the retention auto-archival script)."""

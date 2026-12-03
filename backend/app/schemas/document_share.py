@@ -10,6 +10,7 @@ class DocumentShareCreate(BaseModel):
     user_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None
     role: GrantRole
+    can_download: bool = True
 
     @model_validator(mode="after")
     def _exactly_one_principal(self):
@@ -26,5 +27,6 @@ class DocumentShareOut(BaseModel):
     user_id: uuid.UUID | None
     team_id: uuid.UUID | None
     role: GrantRole
+    can_download: bool = True
     created_by: uuid.UUID
     created_at: datetime

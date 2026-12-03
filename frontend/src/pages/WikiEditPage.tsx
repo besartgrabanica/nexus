@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft } from 'lucide-react'
 import api from '@/lib/api'
 import { Button } from '@/components/ui/Button'
+import { Alert } from '@/components/ui/Alert'
 import { Card } from '@/components/ui/Card'
+import { PageHeader } from '@/components/layout/PageHeader'
 import { Input } from '@/components/ui/Input'
 import { MarkdownEditor } from '@/components/wiki/MarkdownEditor'
-import { useInvalidateWiki, useWikiPage, useWikiSpaces } from '@/hooks/useWiki'
+import { TemplateChooser } from '@/components/wiki/TemplateChooser'
+import { useUnsavedGuard } from '@/hooks/useUnsavedGuard'
+import { useInvalidateWiki, useWikiPage, useWikiSpaces, useWikiTemplates } from '@/hooks/useWiki'
 import { apiErrorDetail, apiErrorStatus, findSpace, scopeOfPage, scopeParams, spaceLabel, spacePath } from '@/lib/wiki'
 import { formatDateTime } from '@/lib/utils'
 import { toast } from '@/store/toast'
-import type { ScopeRef, ScopeType, WikiPage } from '@/types'
+import type { ScopeRef, ScopeType, WikiPage, WikiTemplate } from '@/types'
 
 const SCOPE_TYPES: ScopeType[] = ['department', 'project', 'division']
 
@@ -73,6 +76,10 @@ export function WikiEditPage() {
   const [restoredDraftAt, setRestoredDraftAt] = useState<string | null>(null)
   const [conflict, setConflict] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
+  // New pages start with a choice: blank, or one of the templates offered here.
+  const [choosingTemplate, setChoosingTemplate] = useState(isNew)
+  const [template, setTemplate] = useState<Pick<WikiTemplate, 'id' | 'name'> | null>(null)
+  const { data: templates = [], isLoading: templatesLoading } = useWikiTemplates(isNew && newScope ? newScope : undefined)
   // Load the form exactly once per page — a background refetch of the page
   // must never overwrite what the user is typing.
   const initializedFor = useRef<string | null>(null)
@@ -93,6 +100,9 @@ export function WikiEditPage() {
     setRestoredDraftAt(useDraft ? draft.savedAt : null)
     setChangeNote('')
     setConflict(null)
+    setTemplate(null)
+    // A draft means the choice was made earlier — go straight back to writing.
+    setChoosingTemplate(isNew && !useDraft)
     setReady(true)
   }, [isNew, page, draftKey])
 
@@ -116,15 +126,7 @@ export function WikiEditPage() {
     return () => clearTimeout(timer)
   }, [ready, dirty, title, content, baseRevision, draftKey])
 
-  useEffect(() => {
-    if (!dirty) return
-    const handler = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-      e.returnValue = ''
-    }
-    window.addEventListener('beforeunload', handler)
-    return () => window.removeEventListener('beforeunload', handler)
-  }, [dirty])
+  useUnsavedGuard(dirty, 'You have changes that are not saved yet. They are kept as a draft in this browser — leave the editor?')
 
   const saveMutation = useMutation({
     mutationFn: async (overrideBase?: number) => {
@@ -134,6 +136,7 @@ export function WikiEditPage() {
             title,
             content,
             parent_page_id: parentId || null,
+            template_id: template?.id ?? null,
             ...scopeParams(newScope as ScopeRef),
           })
         ).data
@@ -195,9 +198,28 @@ export function WikiEditPage() {
     navigate(exitPath)
   }
 
+  function chooseTemplate(chosen: WikiTemplate | null) {
+    const startContent = chosen?.content ?? ''
+    setTemplate(chosen ? { id: chosen.id, name: chosen.name } : null)
+    setContent(startContent)
+    // An untouched template is not "unsaved work" yet.
+    setOriginal((o) => ({ ...o, content: startContent }))
+    setChoosingTemplate(false)
+  }
+
+  function backToTemplates() {
+    if (content !== original.content && !window.confirm('Choosing again replaces what you have written so far. Continue?')) return
+    setChoosingTemplate(true)
+  }
+
   function discardDraft() {
-    setTitle(original.title)
-    setContent(original.content)
+    setTitle(isNew ? '' : original.title)
+    setContent(isNew ? '' : original.content)
+    if (isNew) {
+      setOriginal({ title: '', content: '' })
+      setTemplate(null)
+      setChoosingTemplate(true)
+    }
     setBaseRevision(isNew ? null : (page?.revision_number ?? null))
     setRestoredDraftAt(null)
     setConflict(null)
@@ -219,8 +241,9 @@ export function WikiEditPage() {
 
   if (blocked) {
     return (
-      <div className="p-6">
-        <Card className="p-8 text-center text-sm text-muted-foreground">
+      <div>
+        <PageHeader title={isNew ? 'New page' : 'Edit page'} parents={[{ label: 'Wiki', to: '/wiki' }]} />
+        <Card className="empty-state">
           {blocked}{' '}
           <Link to={page ? `/wiki/${page.id}` : '/wiki'} className="text-primary underline">
             Go back
@@ -229,51 +252,63 @@ export function WikiEditPage() {
       </div>
     )
   }
-  if (!ready || (!isNew && isLoading)) return <div className="p-6 text-sm text-muted-foreground">Loading…</div>
+  // Nothing to choose from → no extra step.
+  const showChooser = isNew && choosingTemplate && templates.length > 0
+  if (!ready || (!isNew && isLoading) || (isNew && choosingTemplate && templatesLoading))
+    return (
+      <div className="text-sm text-muted-foreground">
+        <PageHeader title={isNew ? 'New page' : 'Edit page'} parents={[{ label: 'Wiki', to: '/wiki' }]} />
+        Loading…
+      </div>
+    )
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between gap-4 mb-4">
-        <div className="min-w-0">
-          <button
-            type="button"
-            onClick={cancel}
-            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="w-3 h-3" /> {isNew ? 'Cancel' : 'Back to page'}
-          </button>
-          <h1 className="text-xl font-bold truncate">{isNew ? 'New page' : 'Edit page'}</h1>
-          <p className="text-xs text-muted-foreground truncate">
-            {space ? spaceLabel(space) : ''}
-            {isNew && parentPage ? ` · under “${parentPage.title}”` : ''}
-          </p>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <Button variant="secondary" onClick={cancel}>
-            Cancel
-          </Button>
-          <Button
-            onClick={save}
-            loading={saveMutation.isPending}
-            disabled={!title.trim() || overwriteMutation.isPending || conflict !== null}
-          >
-            {isNew ? 'Create page' : 'Save'}
-          </Button>
-        </div>
-      </div>
+    <div>
+      <PageHeader
+        title={isNew ? 'New page' : 'Edit page'}
+        parents={[
+          { label: 'Wiki', to: '/wiki' },
+          ...(scope ? [{ label: space ? spaceLabel(space) : 'Space', to: spacePath(scope) }] : []),
+          ...(isNew
+            ? parentPage
+              ? [{ label: parentPage.title, to: `/wiki/${parentPage.id}` }]
+              : []
+            : page
+              ? [{ label: page.title, to: `/wiki/${page.id}` }]
+              : []),
+        ]}
+        actions={
+          <>
+            <Button variant="outline" onClick={cancel}>
+              Cancel
+            </Button>
+            {!showChooser && (
+              <Button
+                onClick={save}
+                loading={saveMutation.isPending}
+                disabled={!title.trim() || overwriteMutation.isPending || conflict !== null}
+              >
+                {isNew ? 'Create page' : 'Save'}
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {restoredDraftAt && (
-        <div className="mb-3 flex items-center justify-between gap-4 rounded-md border border-warning/50 bg-warning/10 px-4 py-2.5 text-sm">
-          <span>Restored your unsaved draft from {formatDateTime(restoredDraftAt)}.</span>
-          <Button size="sm" variant="outline" onClick={discardDraft}>
-            Discard draft
-          </Button>
-        </div>
+        <Alert variant="warning" className="mb-3">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <span>Restored your unsaved draft from {formatDateTime(restoredDraftAt)}.</span>
+            <Button size="sm" variant="outline" onClick={discardDraft}>
+              Discard draft
+            </Button>
+          </div>
+        </Alert>
       )}
 
       {conflict && (
-        <div className="mb-3 rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm" role="alert">
-          <p className="font-medium">Not saved — {conflict}.</p>
+        <Alert variant="danger" className="mb-3">
+          <p className="font-semibold text-heading">Not saved — {conflict}.</p>
           <p className="mt-1 text-muted-foreground">
             Your text is still here. Compare it with the latest version, then either keep editing or save yours on top.
           </p>
@@ -292,10 +327,10 @@ export function WikiEditPage() {
               Save my version anyway
             </Button>
           </div>
-        </div>
+        </Alert>
       )}
 
-      <div className="flex gap-3 mb-3">
+      <div className="flex flex-col sm:flex-row gap-3 mb-3">
         <Input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -303,7 +338,7 @@ export function WikiEditPage() {
           aria-label="Page title"
           maxLength={300}
           autoFocus={isNew}
-          className="h-11 text-lg font-semibold flex-1"
+          className="h-10 text-base font-semibold text-heading flex-1"
         />
         {!isNew && (
           <Input
@@ -312,12 +347,33 @@ export function WikiEditPage() {
             placeholder="What changed? (optional)"
             aria-label="Change note"
             maxLength={500}
-            className="h-11 w-80"
+            className="h-10 sm:w-80"
           />
         )}
       </div>
 
-      <MarkdownEditor value={content} onChange={setContent} onSave={save} />
+      {showChooser ? (
+        <TemplateChooser templates={templates} onChoose={chooseTemplate} />
+      ) : (
+        <>
+          {isNew && templates.length > 0 && (
+            <p className="mb-2 text-xs text-muted-foreground">
+              {template ? `Started from the template “${template.name}”.` : 'Started as a blank page.'}{' '}
+              <button type="button" onClick={backToTemplates} className="text-primary underline underline-offset-2">
+                Choose again
+              </button>
+            </p>
+          )}
+          <MarkdownEditor
+            value={content}
+            onChange={setContent}
+            onSave={save}
+            scope={scope}
+            pageId={pageId}
+            heightClass={isNew && templates.length > 0 ? 'h-[calc(100vh-196px)]' : undefined}
+          />
+        </>
+      )}
     </div>
   )
 }

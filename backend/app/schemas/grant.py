@@ -10,6 +10,7 @@ class GrantCreate(BaseModel):
     user_id: uuid.UUID | None = None
     team_id: uuid.UUID | None = None
     role: GrantRole
+    can_download: bool = True
     department_id: uuid.UUID | None = None
     project_id: uuid.UUID | None = None
     division_id: uuid.UUID | None = None
@@ -36,7 +37,15 @@ class GrantOut(BaseModel):
     user_id: uuid.UUID | None
     team_id: uuid.UUID | None
     role: GrantRole
+    can_download: bool = True
     department_id: uuid.UUID | None
     project_id: uuid.UUID | None
     division_id: uuid.UUID | None
+    folder_id: uuid.UUID | None = None
+    wiki_page_id: uuid.UUID | None = None
     created_at: datetime
+
+
+class GrantUpdate(BaseModel):
+    role: GrantRole | None = None
+    can_download: bool | None = None

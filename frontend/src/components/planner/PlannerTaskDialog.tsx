@@ -204,24 +204,24 @@ export function PlannerTaskDialog({ open, onClose, task = null, defaultScope = n
         </div>
 
         <div>
-          <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Scope</div>
+          <div className="form-label">Scope</div>
           <ScopePicker value={scope} onChange={setScope} />
           {isEdit && <p className="text-xs text-muted-foreground mt-1">Scope can't be changed after a task is created.</p>}
         </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Start date</div>
+            <div className="form-label">Start date</div>
             <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
           </div>
           <div>
-            <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Due date</div>
+            <div className="form-label">Due date</div>
             <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
           </div>
         </div>
 
         <div>
-          <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Documents (optional)</div>
+          <div className="form-label">Documents (optional)</div>
           <div className="max-h-40 overflow-auto rounded-md border border-border divide-y divide-border">
             {scopedDocuments.length === 0 && (
               <div className="px-3 py-2 text-sm text-muted-foreground">
@@ -229,7 +229,7 @@ export function PlannerTaskDialog({ open, onClose, task = null, defaultScope = n
               </div>
             )}
             {scopedDocuments.map((doc) => (
-              <label key={doc.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-accent">
+              <label key={doc.id} className="flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-muted">
                 <input
                   type="checkbox"
                   checked={linkedDocumentIds.includes(doc.id)}
@@ -242,7 +242,7 @@ export function PlannerTaskDialog({ open, onClose, task = null, defaultScope = n
         </div>
 
         <div>
-          <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Assignees / RACI</div>
+          <div className="form-label">Assignees / RACI</div>
           {isEdit ? (
             <PlannerAssigneesPanel taskId={task!.id} />
           ) : (
@@ -252,13 +252,13 @@ export function PlannerTaskDialog({ open, onClose, task = null, defaultScope = n
 
         {isEdit && planeConnection && (
           <div>
-            <div className="text-xs font-bold uppercase text-muted-foreground mb-1.5">Plane</div>
-            <div className="flex items-center justify-between px-3 py-2 rounded-md border border-border text-sm">
+            <div className="form-label">Plane</div>
+            <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-md border border-border text-sm">
               {planeLink ? (
                 <span className="flex items-center gap-1.5 text-muted-foreground">
                   Synced to Plane · {formatDateTime(planeLink.last_pushed_at)}
                   {planeLink.plane_issue_url && (
-                    <a href={planeLink.plane_issue_url} target="_blank" rel="noreferrer" className="hover:text-foreground">
+                    <a href={planeLink.plane_issue_url} target="_blank" rel="noreferrer" className="hover:text-heading">
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   )}
@@ -279,7 +279,7 @@ export function PlannerTaskDialog({ open, onClose, task = null, defaultScope = n
           </div>
         )}
 
-        <Button type="submit" loading={pending} disabled={!scope} className="w-full">
+        <Button type="submit" loading={pending} disabled={!scope} className="w-full h-9">
           {isEdit ? 'Save changes' : 'Create task'}
         </Button>
       </form>

@@ -25,7 +25,8 @@ def list_audit_events(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
     # Reading audit history requires editor+ — it's not a viewer-level action since
     # entries carry PII (ip_address/user_agent) about who viewed/downloaded the document.
-    check_document_access(db, principal, GrantRole.editor, document)
+    if not principal.is_auditor:
+        check_document_access(db, principal, GrantRole.editor, document)
 
     return (
         db.query(AuditEvent)

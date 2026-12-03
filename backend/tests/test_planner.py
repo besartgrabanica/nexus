@@ -30,7 +30,7 @@ def _make_team(db, name, *members):
 def test_uploader_can_create_task(client, db):
     user = make_user(db, email="planner-uploader1@example.com")
     department = _make_department(db, "PlannerDept1")
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
 
     resp = client.post(
@@ -47,7 +47,7 @@ def test_uploader_can_create_task(client, db):
 def test_viewer_cannot_create_task(client, db):
     user = make_user(db, email="planner-viewer1@example.com")
     department = _make_department(db, "PlannerDept2")
-    db.add(Grant(user_id=user.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     resp = client.post(
@@ -62,8 +62,8 @@ def test_viewer_can_read_but_not_edit(client, db):
     creator = make_user(db, email="planner-creator2@example.com")
     viewer = make_user(db, email="planner-viewer2@example.com")
     department = _make_department(db, "PlannerDept3")
-    db.add(Grant(user_id=creator.id, role=GrantRole.uploader, department_id=department.id))
-    db.add(Grant(user_id=viewer.id, role=GrantRole.viewer, department_id=department.id))
+    db.add(Grant(user_id=creator.id, role=GrantRole.author, department_id=department.id))
+    db.add(Grant(user_id=viewer.id, role=GrantRole.reader, department_id=department.id))
     db.commit()
 
     task_id = client.post(
@@ -96,7 +96,7 @@ def test_editor_can_update_task(client, db):
 def test_exactly_one_scope_enforced(client, db):
     user = make_user(db, email="planner-scope1@example.com")
     department = _make_department(db, "PlannerDept5")
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
 
     resp = client.post("/api/planner/tasks", json={"title": "X", "task_type": "review"}, headers=auth_headers(user))
@@ -106,7 +106,7 @@ def test_exactly_one_scope_enforced(client, db):
 def test_subtask_created_and_appears_under_parent(client, db):
     user = make_user(db, email="planner-subtask1@example.com")
     department = _make_department(db, "PlannerDept6")
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 
@@ -180,7 +180,7 @@ def test_task_requires_viewer_access_to_linked_document(client, db):
     hidden_department = _make_department(db, "PlannerDocHiddenDept")
     visible_doc = _make_document(db, department_id=visible_department.id, title="Visible")
     hidden_doc = _make_document(db, department_id=hidden_department.id, title="Hidden")
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=visible_department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=visible_department.id))
     db.commit()
 
     resp = client.post(
@@ -295,7 +295,7 @@ def test_task_created_with_embedded_documents_and_assignees_response_complete(cl
     user = make_user(db, email="planner-embed1@example.com")
     department = _make_department(db, "PlannerEmbedDept")
     document = _make_document(db, department_id=department.id, title="Embedded Doc")
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=department.id))
     db.commit()
     headers = auth_headers(user)
 
@@ -329,8 +329,8 @@ def test_document_scope_isolation_in_list(client, db):
     user = make_user(db, email="planner-isolation1@example.com")
     visible_department = _make_department(db, "PlannerIsolationVisibleDept")
     hidden_department = _make_department(db, "PlannerIsolationHiddenDept")
-    db.add(Grant(user_id=user.id, role=GrantRole.uploader, department_id=visible_department.id))
-    db.add(Grant(user_id=user.id, role=GrantRole.admin, department_id=hidden_department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.author, department_id=visible_department.id))
+    db.add(Grant(user_id=user.id, role=GrantRole.manager, department_id=hidden_department.id))
     db.commit()
     headers = auth_headers(user)
 
@@ -341,7 +341,7 @@ def test_document_scope_isolation_in_list(client, db):
     ).json()
 
     other_user = make_user(db, email="planner-isolation1-other@example.com")
-    db.add(Grant(user_id=other_user.id, role=GrantRole.viewer, department_id=hidden_department.id))
+    db.add(Grant(user_id=other_user.id, role=GrantRole.reader, department_id=hidden_department.id))
     db.commit()
 
     resp = client.get("/api/planner/tasks", headers=auth_headers(other_user))

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { ChevronRight, ChevronDown, Folder as FolderIcon, FolderOpen, FolderPlus } from 'lucide-react'
+import { ChevronRight, ChevronDown, Folder as FolderIcon, FolderOpen, FolderPlus, Lock } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { Folder } from '@/types'
 
@@ -22,8 +22,11 @@ interface TreeNode {
 
 function buildTree(folders: Folder[]): TreeNode[] {
   const byParent = new Map<string | null, Folder[]>()
+  // A folder whose parent isn't in the list (the person was given this folder
+  // but not the one above it) is shown at the top level rather than dropped.
+  const known = new Set(folders.map((f) => f.id))
   for (const f of folders) {
-    const key = f.parent_folder_id
+    const key = f.parent_folder_id && known.has(f.parent_folder_id) ? f.parent_folder_id : null
     if (!byParent.has(key)) byParent.set(key, [])
     byParent.get(key)!.push(f)
   }
@@ -53,7 +56,7 @@ export function FolderTree({ folders, selectedFolderId, onSelect, onMoveFolder, 
       ))}
       <button
         onClick={() => onCreateFolder(selectedFolderId)}
-        className="flex items-center gap-1.5 mt-2 px-2 py-1 text-xs text-muted-foreground hover:text-foreground"
+        className="flex items-center gap-1.5 mt-2 pt-2 px-2 pb-1 w-full border-t border-border text-xs font-medium text-muted-foreground hover:text-heading"
       >
         <FolderPlus className="w-3.5 h-3.5" /> New folder
       </button>
@@ -92,8 +95,8 @@ function RootRow({
         else if (folderId) onMoveFolder(folderId, null)
       }}
       className={cn(
-        'flex items-center gap-1.5 px-2 py-1.5 rounded-md cursor-pointer',
-        selected ? 'bg-accent font-medium' : 'hover:bg-accent/50',
+        'flex items-center gap-1.5 px-2 py-1.5 rounded-md cursor-pointer transition-colors',
+        selected ? 'bg-primary-light text-heading font-semibold shadow-[inset_2px_0_0_var(--primary)]' : 'hover:bg-accent',
         dragOver && 'ring-2 ring-primary',
       )}
     >
@@ -145,8 +148,8 @@ function TreeRow({
         onClick={() => onSelect(node.folder.id)}
         style={{ paddingLeft: `${depth * 16 + 8}px` }}
         className={cn(
-          'flex items-center gap-1 py-1.5 pr-2 rounded-md cursor-pointer',
-          selected ? 'bg-accent font-medium' : 'hover:bg-accent/50',
+          'flex items-center gap-1 py-1.5 pr-2 rounded-md cursor-pointer transition-colors',
+          selected ? 'bg-primary-light text-heading font-semibold shadow-[inset_2px_0_0_var(--primary)]' : 'hover:bg-accent',
           dragOver && 'ring-2 ring-primary',
         )}
       >
@@ -161,6 +164,12 @@ function TreeRow({
         </button>
         <FolderIcon className="w-4 h-4 text-muted-foreground shrink-0" />
         <span className="truncate">{node.folder.name}</span>
+        {node.folder.restricted && (
+          <span className="ml-auto shrink-0 text-muted-foreground" title="Restricted — only the people listed on this folder can get in">
+            <Lock className="w-3 h-3" aria-hidden />
+            <span className="sr-only">Restricted</span>
+          </span>
+        )}
       </div>
       {expanded &&
         node.children.map((child) => (

@@ -32,7 +32,7 @@ def _status_out(checkout: DocumentCheckout | None, principal: Principal) -> Chec
 @router.get("/{document_id}/checkout-status", response_model=CheckoutStatusOut)
 def checkout_status(document_id: uuid.UUID, principal: Principal = Depends(get_principal), db: Session = Depends(get_db)):
     document = _get_document_or_404(db, document_id)
-    check_document_access(db, principal, GrantRole.viewer, document)
+    check_document_access(db, principal, GrantRole.reader, document)
     return _status_out(get_active_checkout(db, document_id), principal)
 
 
@@ -72,7 +72,7 @@ def checkin_document(
         return _status_out(None, principal)
 
     is_owner = principal.user and checkout.checked_out_by == principal.user.id
-    is_admin = has_document_access(db, principal, GrantRole.admin, document)
+    is_admin = has_document_access(db, principal, GrantRole.manager, document)
     if not is_owner and not is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the checkout owner or a scope admin can check in")
 

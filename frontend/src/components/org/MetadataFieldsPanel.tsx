@@ -57,14 +57,14 @@ export function MetadataFieldsPanel({ scopeType, scopeId }: { scopeType: 'depart
       <div className="space-y-1.5">
         {fields.length === 0 && <p className="text-sm text-muted-foreground">No custom metadata fields defined yet.</p>}
         {fields.map((field) => (
-          <div key={field.id} className="flex items-center justify-between px-3 py-2 rounded-md border border-border text-sm">
+          <div key={field.id} className="flex items-center justify-between gap-3 px-3 py-2 rounded-md border border-border text-sm">
             <span>
               {field.label} <span className="text-muted-foreground">({field.field_key})</span>
             </span>
             <div className="flex items-center gap-2">
               <Badge variant="muted">{field.field_type}</Badge>
               {field.required && <Badge variant="warning">required</Badge>}
-              <button onClick={() => deleteMutation.mutate(field.id)} className="text-muted-foreground hover:text-destructive">
+              <button onClick={() => deleteMutation.mutate(field.id)} className="shrink-0 p-1 rounded text-muted-foreground hover:text-destructive hover:bg-destructive/10">
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -98,7 +98,7 @@ export function MetadataFieldsPanel({ scopeType, scopeId }: { scopeType: 'depart
         {fieldType === 'select' && (
           <Input placeholder="Options (comma separated)" value={options} onChange={(e) => setOptions(e.target.value)} required />
         )}
-        <Button type="submit" size="sm" loading={createMutation.isPending} disabled={!key.trim() || !label.trim()}>
+        <Button type="submit" loading={createMutation.isPending} disabled={!key.trim() || !label.trim()}>
           <Plus className="w-3.5 h-3.5" /> Add field
         </Button>
       </form>

@@ -5,7 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.auth_deps import Principal, get_principal
-from app.core.permissions import Scope, check_access
+from app.core.permissions import check_document_access, check_folder_access
 from app.database import get_db
 from app.models import Document, Folder, GrantRole, Subscription
 from app.schemas.subscription import SubscriptionCreate, SubscriptionOut
@@ -22,13 +22,12 @@ def create_subscription(payload: SubscriptionCreate, principal: Principal = Depe
         document = db.get(Document, payload.document_id)
         if document is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
-        scope = Scope(department_id=document.department_id, project_id=document.project_id, division_id=document.division_id)
+        check_document_access(db, principal, GrantRole.reader, document)
     else:
         folder = db.get(Folder, payload.folder_id)
         if folder is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Folder not found")
-        scope = Scope(department_id=folder.department_id, project_id=folder.project_id, division_id=folder.division_id)
-    check_access(db, principal, GrantRole.viewer, scope)
+        check_folder_access(db, principal, GrantRole.reader, folder)
 
     subscription = Subscription(
         user_id=principal.user.id, document_id=payload.document_id, folder_id=payload.folder_id, event_types=payload.event_types

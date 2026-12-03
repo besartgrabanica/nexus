@@ -42,7 +42,8 @@ def test_recycle_bin_listing_shows_deleted_rbac_filtered(client, db):
     db.add_all([visible_dept, hidden_dept])
     db.flush()
     db.add(Grant(user_id=user.id, role=GrantRole.editor, department_id=visible_dept.id))
-    admin = make_user(db, email="recycleadmin@example.com", superadmin=True)
+    admin = make_user(db, email="recycleadmin@example.com")
+    db.add(Grant(user_id=admin.id, role=GrantRole.editor, department_id=hidden_dept.id))
     db.commit()
 
     visible_doc = _create_document(client, auth_headers(user), visible_dept.id, title="Visible Recycled").json()
