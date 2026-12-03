@@ -15,6 +15,12 @@
 #                                        your own certificate (e.g. from the company
 #                                        CA), read from NEXUS_TLS_CERT_DIR
 
+{
+	# Clients that connect by IP address send no server name; without this
+	# Caddy would not know which certificate to present to them.
+	default_sni {$NEXUS_DOMAIN:localhost}
+}
+
 {$NEXUS_DOMAIN:localhost} {
 	tls {$NEXUS_TLS:internal}
 

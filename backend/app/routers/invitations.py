@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -7,8 +8,8 @@ from app.core.auth_deps import Principal, get_current_user
 from app.core.permissions import Scope, check_unit_admin
 from app.core.security import hash_password
 from app.database import get_db
-from app.models import Grant, GrantRole, Invitation, User
-from app.schemas.invitation import PLATFORM_INVITATION_ROLES, InvitationAccept, InvitationCreate, InvitationOut
+from app.models import Department, Division, Grant, GrantRole, Invitation, Project, Team, TeamMembership, User
+from app.schemas.invitation import InvitationAccept, InvitationCreate, InvitationOut
 from app.services.access_log import describe_scope, record_access_event
 from app.services.notifications import send_invitation_email
 
@@ -21,31 +22,48 @@ def create_invitation(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    scope_kwargs = dict(department_id=payload.department_id, project_id=payload.project_id, division_id=payload.division_id)
-    if payload.role in PLATFORM_INVITATION_ROLES:
-        if not current_user.is_administrator:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Only an Administrator can invite someone to a tool-wide role"
-            )
-    else:
-        check_unit_admin(db, Principal(user=current_user), Scope(**scope_kwargs))
+    principal = Principal(user=current_user)
+    if (payload.platform_role != "member" or payload.team_ids) and not current_user.is_administrator:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an Administrator can invite someone to a tool-wide role or into a team",
+        )
+    for assignment in payload.assignments:
+        check_unit_admin(db, principal, Scope(**assignment.unit))
+    teams = db.query(Team).filter(Team.id.in_(payload.team_ids)).all() if payload.team_ids else []
+    if len(teams) != len(payload.team_ids):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found")
 
+    # The summary columns hold a unit only when the invitation is for
+    # exactly one unit role and nothing tool-wide (the older, single form).
+    single = payload.assignments[0].unit if payload.platform_role == "member" and len(payload.assignments) == 1 else {}
     invitation = Invitation(
         email=payload.email,
         full_name=payload.full_name,
-        role=payload.role,
-        department_id=payload.department_id,
-        project_id=payload.project_id,
-        division_id=payload.division_id,
+        role=payload.summary_role,
+        platform_role=payload.platform_role,
+        assignments=[assignment.stored() for assignment in payload.assignments],
+        team_ids=[str(team_id) for team_id in payload.team_ids],
         invited_by_id=current_user.id,
+        **single,
     )
     db.add(invitation)
+    parts = []
+    if payload.platform_role != "member":
+        parts.append(f"tool-wide {payload.platform_role}")
+    parts += [f"{assignment.role.value} of {describe_scope(db, **assignment.unit)}" for assignment in payload.assignments]
+    parts += [f'member of team "{team.name}"' for team in teams]
     record_access_event(
         db,
         actor=current_user,
         event_type="invitation_sent",
-        summary=f"{payload.email} was invited as {payload.role} of {describe_scope(db, **scope_kwargs)}",
-        details={"email": payload.email, "role": payload.role, **{k: str(v) for k, v in scope_kwargs.items() if v is not None}},
+        summary=f"{payload.email} was invited as {', '.join(parts)}",
+        details={
+            "email": payload.email,
+            "platform_role": payload.platform_role,
+            "assignments": invitation.assignments,
+            "team_ids": invitation.team_ids,
+        },
     )
     db.commit()
     db.refresh(invitation)
@@ -79,21 +97,23 @@ def accept_invitation(token: str, payload: InvitationAccept, db: Session = Depen
         email=invitation.email,
         full_name=payload.full_name,
         hashed_password=hash_password(payload.password),
-        platform_role=invitation.role if invitation.role in PLATFORM_INVITATION_ROLES else "member",
+        platform_role=invitation.platform_role,
     )
     db.add(user)
     db.flush()
 
-    if invitation.role not in PLATFORM_INVITATION_ROLES:
-        db.add(
-            Grant(
-                user_id=user.id,
-                role=GrantRole(invitation.role),
-                department_id=invitation.department_id,
-                project_id=invitation.project_id,
-                division_id=invitation.division_id,
-            )
-        )
+    # A unit or team deleted since the invitation went out is skipped.
+    unit_models = {"department_id": Department, "project_id": Project, "division_id": Division}
+    for entry in invitation.assignments or []:
+        unit = {key: uuid.UUID(entry[key]) for key in unit_models if entry.get(key)}
+        if len(unit) != 1:
+            continue
+        ((key, unit_id),) = unit.items()
+        if db.get(unit_models[key], unit_id) is not None:
+            db.add(Grant(user_id=user.id, role=GrantRole(entry["role"]), **unit))
+    for team_id in invitation.team_ids or []:
+        if db.get(Team, uuid.UUID(team_id)) is not None:
+            db.add(TeamMembership(team_id=uuid.UUID(team_id), user_id=user.id))
 
     invitation.accepted_at = datetime.now(timezone.utc)
     db.commit()

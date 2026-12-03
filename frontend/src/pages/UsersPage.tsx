@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import type { AxiosError } from 'axios'
 import api from '@/lib/api'
 import { PLATFORM_ROLES, PLATFORM_ROLE_HINT, PLATFORM_ROLE_LABEL, isAdministrator, isAuditor } from '@/lib/roles'
 import { useAuthStore } from '@/store/auth'
-import { ShieldCheck } from 'lucide-react'
+import { ShieldCheck, UserPlus } from 'lucide-react'
+import { InviteUserDialog } from '@/components/org/InviteUserDialog'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Alert } from '@/components/ui/Alert'
 import { PageHeader } from '@/components/layout/PageHeader'
@@ -24,6 +26,7 @@ export function UsersPage() {
   const queryClient = useQueryClient()
   const canManage = isAdministrator(currentUser)
   const canView = canManage || isAuditor(currentUser)
+  const [inviting, setInviting] = useState(false)
 
   const { data: users = [], isLoading } = useQuery({
     queryKey: ['all-users'],
@@ -67,7 +70,17 @@ export function UsersPage() {
 
   return (
     <div>
-      <PageHeader title="Users" />
+      <PageHeader
+        title="Users"
+        actions={
+          canManage && (
+            <Button onClick={() => setInviting(true)}>
+              <UserPlus className="w-4 h-4" aria-hidden /> Invite someone
+            </Button>
+          )
+        }
+      />
+      <InviteUserDialog open={inviting} onClose={() => setInviting(false)} />
       <Card className="mb-4">
         <CardHeader>
           <CardTitle>

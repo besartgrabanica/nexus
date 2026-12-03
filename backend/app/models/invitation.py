@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import CheckConstraint, Column, DateTime, ForeignKey, String
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import relationship
 
 from app.config import settings
@@ -38,6 +38,14 @@ class Invitation(Base):
     department_id = Column(UUID(as_uuid=True), ForeignKey("departments.id", ondelete="CASCADE"), nullable=True)
     project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True)
     division_id = Column(UUID(as_uuid=True), ForeignKey("divisions.id", ondelete="CASCADE"), nullable=True)
+
+    # What the person gets on accepting. `role` and the three unit columns
+    # above are kept as a summary (the tool-wide role, else the first unit
+    # role) for older readers; these three are what acceptance applies.
+    platform_role = Column(String, nullable=False, default="member", server_default="member")
+    # [{"role": "editor", "department_id" | "project_id" | "division_id": "<uuid>"}]
+    assignments = Column(JSONB, nullable=False, default=list, server_default="[]")
+    team_ids = Column(JSONB, nullable=False, default=list, server_default="[]")
 
     invited_by_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     accepted_at = Column(DateTime(timezone=True), nullable=True)
